@@ -1,0 +1,31 @@
+# Environment
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# PHP/Laravel
+/laravel_app/vendor/
+/laravel_app/storage/*.key
+/laravel_app/storage/logs/*
+/laravel_app/bootstrap/cache/*
+
+# Node/React
+/react_app/node_modules/
+/.react_app/node_modules/
+/react_app/dist/
+/.react_app/dist/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Archives and secret files
+*.zip
+*.rar
+*.gz
+*.pem
+*.key
+*.pfx

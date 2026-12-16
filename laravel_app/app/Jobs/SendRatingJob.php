@@ -1,0 +1,3 @@
+<?php namespace App\Jobs; use App\Services\WhatsAppService; use Illuminate\Bus\Queueable; use Illuminate\Contracts\Queue\ShouldQueue;
+// التقييم: بعد 8 ساعات، كل 5 ساعات حتى 3 مرات، اختياري
+class SendRatingJob implements ShouldQueue { use Queueable; public function __construct(public string $guestPhone, public string $bookingId, public string $delegateName){} public function handle(){ WhatsAppService::sendRating($this->guestPhone,$this->bookingId,$this->delegateName); } }

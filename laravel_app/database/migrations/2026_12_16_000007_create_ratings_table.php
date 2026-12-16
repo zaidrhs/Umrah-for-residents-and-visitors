@@ -1,0 +1,2 @@
+<?php use Illuminate\Database\Migrations\Migration; use Illuminate\Database\Schema\Blueprint; use Illuminate\Support\Facades\Schema;
+return new class extends Migration { public function up(): void { Schema::create('ratings', function(Blueprint $table){ $table->id(); $table->string('booking_id'); $table->string('delegate_id'); $table->integer('stars'); $table->string('note',100)->nullable(); $table->integer('sent_count')->default(0); $table->string('status'); $table->timestamps(); }); } public function down(): void { Schema::dropIfExists('ratings'); } };

@@ -1,0 +1,2 @@
+<?php // Hostinger: DocumentRoot -> public/
+require __DIR__.'/../vendor/autoload.php'; $app = require __DIR__.'/../bootstrap/app.php'; $app->handleRequest(Illuminate\Http\Request::capture());

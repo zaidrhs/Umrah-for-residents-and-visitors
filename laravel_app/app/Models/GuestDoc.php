@@ -1,0 +1,2 @@
+<?php namespace App\Models; use Illuminate\Database\Eloquent\Model;
+class GuestDoc extends Model { protected $table='guest_docs'; protected $fillable=['booking_id','name','doc_type','doc_number','nationality','phone','birth_day','birth_month','birth_year','status']; }

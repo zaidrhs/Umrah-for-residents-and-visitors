@@ -1,0 +1,14 @@
+عمرة المقيم والزائر - نشر Hostinger
+
+1. أنشئ تطبيق PHP في cPanel وحدد PHP 8.2 أو أحدث.
+2. أنشئ قاعدة MySQL مخصصة وأنشئ مستخدمًا مخصصًا لها.
+3. ارفع مجلد laravel_app خارج public_html إن أمكن، وأشر DocumentRoot إلى laravel_app/public.
+4. انسخ .env.example إلى .env واضبط APP_ENV=production وAPP_DEBUG=false وAPP_URL وبيانات DB وCORS_ALLOWED_ORIGINS.
+5. نفذ composer install --no-dev --optimize-autoloader.
+6. نفذ php artisan key:generate --force.
+7. نفذ php artisan migrate --seed --force.
+8. نفذ php artisan storage:link.
+9. نفذ php artisan optimize.
+10. شغّل React ببناء npm ci && npm run build وارفع .react_app/dist إلى المجلد العام أو الفرعي المطلوب.
+11. اضبط VITE_API_URL إلى https://domain.tld/api قبل بناء React.
+12. تأكد أن CORS يسمح بالنطاق الخاص بـReact فقط وأن HTTPS مفعّل.

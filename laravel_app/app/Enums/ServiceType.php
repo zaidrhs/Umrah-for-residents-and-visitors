@@ -1,0 +1,2 @@
+<?php namespace App\Enums;
+enum ServiceType: string { case HOTEL='فنادق وعمائر'; case VISIT='زيارة المدينة المنورة من مكة'; case UMRAH_FROM_MADINAH='عروض العمرة من المدينة'; case PROXY='عمرة بالإنابة'; }

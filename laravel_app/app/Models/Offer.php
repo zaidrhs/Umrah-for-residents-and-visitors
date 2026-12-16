@@ -1,0 +1,2 @@
+<?php namespace App\Models; use Illuminate\Database\Eloquent\Model;
+class Offer extends Model { protected $fillable=['owner_name','offer_type','hotel_name','city','phone','quad_bed_price','private_room_price','description','status']; }

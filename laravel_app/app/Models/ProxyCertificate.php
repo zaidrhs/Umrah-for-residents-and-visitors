@@ -1,0 +1,2 @@
+<?php namespace App\Models; use Illuminate\Database\Eloquent\Model;
+class ProxyCertificate extends Model { protected $fillable=['booking_id','deceased_name','performer_id','requester_name','execution_date_greg','execution_date_hijri','certificate_number']; }

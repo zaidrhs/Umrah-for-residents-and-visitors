@@ -1,0 +1,2 @@
+<?php namespace App\Jobs; use App\Services\WhatsAppService; use Illuminate\Bus\Queueable; use Illuminate\Contracts\Queue\ShouldQueue;
+class SendCheckinJob implements ShouldQueue { use Queueable; public function __construct(public string $delegatePhone, public string $bookingId, public string $guestName){} public function handle(){ WhatsAppService::sendCheckin($this->delegatePhone,$this->bookingId,$this->guestName); } }
