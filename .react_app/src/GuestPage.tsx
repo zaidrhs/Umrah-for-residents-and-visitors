@@ -2074,7 +2074,7 @@ function SectionPanel(p: PanelProps) {
 
 /* ---------- الصفحة ---------- */
 
-export default function GuestPage({ onAdminEntry }: { onAdminEntry?: () => void }) {
+export default function GuestPage() {
   const [lang, setLangState] = useState<Lang>(detectLang);
   const langMeta = LANGS.find((l) => l.code === lang)!;
   const t = I18N[lang];
@@ -2120,10 +2120,7 @@ export default function GuestPage({ onAdminEntry }: { onAdminEntry?: () => void 
   const [alertOfferId, setAlertOfferId] = useState<string | null>(null);
   const alertTimer = useRef<number | null>(null);
   /* الخمسة المفضلة لكل قسم كما حددتها الإدارة، وتُحفظ ليظهر ترتيبها وشاراتها لكل الضيوف */
-  const [favMap, setFavMap] = useState<Record<SectionId, string[]>>(defaultFavMap);
-  const [adminOpen, setAdminOpen] = useState(false);
-  const [adminBusy, setAdminBusy] = useState("");
-  const [adminError, setAdminError] = useState("");
+  const [favMap] = useState<Record<SectionId, string[]>>(defaultFavMap);
 
   const formRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLElement>(null);
@@ -2248,20 +2245,6 @@ export default function GuestPage({ onAdminEntry }: { onAdminEntry?: () => void 
       setAlertState("shown");
     });
     callForm();
-  }
-
-  /* لوحة الإدارة: إدخال عرض في الخمسة المفضلة أو إخراجه منها، ويُحفظ الاختيار قبل إظهاره */
-  function toggleFavorite(o: Offer) {
-    if (adminBusy) return;
-    const current = favMap[o.section];
-    const next = current.includes(o.id)
-      ? current.filter((id) => id !== o.id)
-      : [...current.slice(0, 4), o.id];
-    setAdminBusy(o.id);
-    setAdminError("");
-    /* المفضلة محلية للزائر في هذا الإصدار: حالة فقط، بلا كتابة على الخادم */
-    setFavMap((m) => ({ ...m, [o.section]: next }));
-    setAdminBusy("");
   }
 
   async function submit() {
@@ -3060,82 +3043,6 @@ export default function GuestPage({ onAdminEntry }: { onAdminEntry?: () => void 
 
         {/* لا قائمة حجوزات للزائر: بيانات الضيوف لا تُعرض لأي زائر */}
 
-        {/* لوحة الإدارة: تبديل أي عرض داخل الخمسة المفضلة أو إخراجه منها */}
-        <section className="mx-auto mt-8 w-full max-w-3xl rounded-3xl border-2 border-[var(--gold)] bg-white p-4 shadow-sm sm:p-6">
-          <button
-            type="button"
-            aria-expanded={adminOpen}
-            onClick={() => setAdminOpen((o) => !o)}
-            className="flex min-h-14 w-full items-center justify-between gap-2 text-start text-2xl font-extrabold text-[var(--green)]"
-          >
-            <span className="[overflow-wrap:anywhere]">⭐ {FAV_MSG[lang].admin}</span>
-            <ChevronDown size={26} className={adminOpen ? "shrink-0 rotate-180 transition" : "shrink-0 transition"} aria-hidden />
-          </button>
-          {adminOpen && (
-            <div className="mt-3">
-              <p className="text-base leading-relaxed text-[var(--muted)]">{FAV_MSG[lang].hint}</p>
-              {adminError && (
-                <p role="alert" className="mt-3 rounded-xl bg-[var(--danger-soft)] px-4 py-3 text-base font-bold text-[var(--danger)]">
-                  {adminError}
-                </p>
-              )}
-              {SECTION_META.map((meta, si) => (
-                <div key={meta.id} className="mt-5">
-                  <h3 className="flex flex-wrap items-center gap-2 text-lg font-extrabold" style={{ color: meta.color }}>
-                    <span className="[overflow-wrap:anywhere]">{t.sections[si]}</span>
-                    <span className="rounded-full bg-[var(--gold)] px-2.5 py-0.5 text-sm font-extrabold text-[var(--dark)]">
-                      ⭐ {favMap[meta.id].length}/5
-                    </span>
-                  </h3>
-                  <div className="mt-2 grid gap-2">
-                    {orderedOffers(meta.id, favMap).map((o, i) => {
-                      const isFav = favMap[meta.id].includes(o.id);
-                      return (
-                        <div
-                          key={o.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 px-3 py-2"
-                          style={
-                            isFav
-                              ? { borderColor: "var(--gold)", background: "var(--gold-soft)" }
-                              : { borderColor: "var(--line)", background: "#fff" }
-                          }
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-base font-extrabold text-white"
-                              style={{ background: meta.color }}
-                              aria-hidden
-                            >
-                              {i + 1}
-                            </span>
-                            <span className="font-bold leading-snug [overflow-wrap:anywhere]">
-                              {isFav ? "⭐ " : ""}{titleOf(o, t)}
-                              <span className="text-[var(--muted)]"> — {o.priceAfter} {t.currency}</span>
-                            </span>
-                          </span>
-                          <button
-                            type="button"
-                            aria-pressed={isFav}
-                            disabled={!!adminBusy}
-                            onClick={() => toggleFavorite(o)}
-                            className="flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-base font-extrabold active:opacity-85 disabled:opacity-50"
-                            style={
-                              isFav
-                                ? { background: "var(--gold)", color: "var(--dark)" }
-                                : { background: meta.soft, color: meta.color }
-                            }
-                          >
-                            ⭐ {adminBusy === o.id ? "…" : isFav ? FAV_MSG[lang].remove : FAV_MSG[lang].add}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
       </main>
 
       {/* لوحة ألوان الصفحة المعتمدة — مرجع المطور قبل ذيل الصفحة */}
@@ -3215,17 +3122,6 @@ export default function GuestPage({ onAdminEntry }: { onAdminEntry?: () => void 
             })}
           </div>
         </div>
-        {onAdminEntry && (
-          <div className="mt-6 border-t border-white/15 pt-4">
-            <button
-              type="button"
-              onClick={onAdminEntry}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-white/25 px-4 text-base font-bold text-white/80"
-            >
-              <ShieldCheck size={18} aria-hidden /> {FAV_MSG[lang].admin}
-            </button>
-          </div>
-        )}
       </footer>
 
       {/* زر الواتساب العائم 0535886495 كما في المرجع: كبسولة بيضاء أسفل يمين الشاشة بدائرة خضراء */}

@@ -218,8 +218,16 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
-  /* الزائر غير المسجّل يرى الصفحة الجديدة؛ زر «لوحة الإدارة» يفتح شاشة الدخول القديمة كما هي */
-  const [legacyView, setLegacyView] = useState(false);
+  /* شاشة الدخول تُفتح من الرابط المباشر #admin فقط: لا زر ولا رابط لها في صفحة الزائر.
+     أي هاش آخر أو بدون هاش يعرض صفحة الزائر. */
+  const isAdminHash = () =>
+    typeof window !== "undefined" && window.location.hash.replace(/^#\/?/, "").toLowerCase() === "admin";
+  const [hashView, setHashView] = useState(isAdminHash);
+  useEffect(() => {
+    const sync = () => setHashView(isAdminHash());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
   const [authBusy, setAuthBusy] = useState(false);
   const [authMsg, setAuthMsg] = useState("");
   const [proxySaved, setProxySaved] = useState<any[]>([]);
@@ -683,7 +691,6 @@ export default function App() {
       setAuthUser(response.user);
       setAuthMsg(authMode === "register" ? "تم إنشاء الحساب وتسجيل الدخول." : "تم تسجيل الدخول.");
       setAuthPassword("");
-      setLegacyView(true);
       await reloadRecords();
     } catch (error) {
       setAuthMsg(error instanceof Error ? error.message : "تعذر تسجيل الدخول.");
@@ -1880,17 +1887,18 @@ export default function App() {
     ...proxySaved.filter((r: any) => r.value?.delegateRating?.status === "submitted").map((r: any) => ({ kind: "proxy", id: r.id, targetName: r.value.delegateRating.targetName || r.value?.performer || "", targetRole: "منفذ العمرة", stars: Number(r.value.delegateRating.stars || 0), note: String(r.value.delegateRating.note || ""), at: r.value.delegateRating.submittedAt || "", guest: r.value?.proxyName || "", service: "عمرة بالإنابة", offer: `عن ${r.value?.deceased || ""}` })),
   ].sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 
-  /* الزائر يرى الصفحة الجديدة فقط. زر «لوحة الإدارة» يفتح شاشة دخول داخل نفس التصميم،
-     ولا تُعرض أي واجهة قديمة قبل تسجيل الدخول. بعد الدخول تُعرض لوحة الإدارة كما هي. */
+  /* الزائر يرى الصفحة الجديدة فقط، ولا يوجد فيها أي زر أو رابط للدخول.
+     شاشة الدخول تُفتح من الرابط المباشر #admin وحدها، وهي داخل نفس التصميم.
+     بعد تسجيل الدخول تُعرض لوحة الإدارة كما هي. */
   if (!authUser) {
-    if (!legacyView) {
-      return <GuestPage onAdminEntry={() => { setAuthMsg(""); setLegacyView(true); }} />;
+    if (!hashView) {
+      return <GuestPage />;
     }
     return (
       <LoginScreen
         busy={authBusy}
         message={authMsg}
-        onBack={() => { setAuthMsg(""); setLegacyView(false); }}
+        onBack={() => { setAuthMsg(""); window.location.hash = ""; }}
         onSubmit={(email, password) => { void submitAuth(email, password); }}
       />
     );
