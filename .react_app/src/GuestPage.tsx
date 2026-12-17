@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import LangMenu from "./LangMenu";
-import { bookingApi } from "./api";
+import { API_URL, bookingApi } from "./api";
 import {
   BedDouble, Building2, CalendarDays, Check, ChevronDown, MoonStar, ScrollText,
   Minus, Plus, Send, Users, Bus, Sparkles, ClipboardList, MessageCircle,
@@ -1540,6 +1540,9 @@ interface Offer {
   unit: keyof Dict["units"];
   count: keyof Dict["counts"];
   isDefault?: boolean;
+  /* من قاعدة البيانات: علم «مختار ومفضل من الإدارة» وترتيب العرض */
+  featured?: boolean;
+  sortOrder?: number;
   /* نص العرض الإضافي باللغة الحالية — يُبنى من القاموس فيُترجم تلقائيًا */
   extra?: {
     title: (t: Dict) => string;
@@ -1693,13 +1696,92 @@ const defaultFavMap = (): Record<SectionId, string[]> => ({
   proxy: OFFERS.filter((o) => o.section === "proxy").slice(0, 5).map((o) => o.id),
 });
 
+/* ---------- عروض البرامج القادمة من قاعدة البيانات (GET /api/programs) ----------
+   هي المصدر الأساسي: العلم المفضل والترتيب منها. إن فشل الطلب أو رجع فارغًا
+   تبقى القائمة المكتوبة في الكود كما هي، فلا تُعرض الصفحة فارغة أبدًا. */
+
+type DbProgram = {
+  id: number | string;
+  name?: string;
+  description?: string | null;
+  status?: string;
+  is_featured?: boolean | number | string;
+  sort_order?: number | string;
+  details?: Record<string, unknown> | null;
+};
+
+const DB_SECTION: Record<string, SectionId> = { "فندق": "hotels", "زيارة": "madinah", "عمرة": "umrah" };
+const SECTION_IDS: SectionId[] = ["hotels", "madinah", "umrah", "proxy"];
+
+function programToOffer(p: DbProgram): Offer | null {
+  const d = (p.details && typeof p.details === "object" ? p.details : {}) as Record<string, any>;
+  const section = DB_SECTION[String(d.section ?? "").trim()];
+  if (!section) return null;
+  if (d.active === false) return null;
+  if (p.status && p.status !== "active") return null;
+  const bed = Number(d.baseBedPrice ?? 0) || 0;
+  const room = Number(d.privateRoomPrice ?? 0) || 0;
+  const price = bed > 0 ? bed : room;
+  const name = String(p.name ?? "").trim();
+  if (!(price > 0) || !name) return null;
+  const nights = Math.max(1, Number(d.nightsDefault ?? 1) || 1);
+  const desc = String(d.description ?? p.description ?? "").trim();
+  const place = String(d.baseId ?? "").trim();
+  return {
+    id: `db-${p.id}`,
+    section,
+    nights,
+    priceBefore: price,
+    priceAfter: price,
+    perNight: bed > 0,
+    unit: bed > 0 ? "bedNight" : "roomNight",
+    count: bed > 0 ? "beds" : "rooms",
+    featured: p.is_featured === true || Number(p.is_featured) === 1,
+    sortOrder: Number(p.sort_order ?? 0) || 0,
+    extra: {
+      title: () => name,
+      place: () => place,
+      room: () => desc,
+      includes: () => [],
+    },
+  };
+}
+
+function useProgramOffers(): Record<SectionId, Offer[]> | null {
+  const [sections, setSections] = useState<Record<SectionId, Offer[]> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_URL}/programs`, { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: any) => {
+        if (!alive) return;
+        const rows: DbProgram[] = Array.isArray(json)
+          ? json
+          : Array.isArray(json?.data)
+            ? json.data
+            : Array.isArray(json?.data?.data)
+              ? json.data.data
+              : [];
+        const grouped: Record<SectionId, Offer[]> = { hotels: [], madinah: [], umrah: [], proxy: [] };
+        for (const row of rows) {
+          const offer = programToOffer(row);
+          if (offer) grouped[offer.section].push(offer);
+        }
+        for (const id of SECTION_IDS) {
+          grouped[id].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id.localeCompare(b.id));
+        }
+        setSections(SECTION_IDS.some((id) => grouped[id].length > 0) ? grouped : null);
+      })
+      .catch(() => { if (alive) setSections(null); });
+    return () => { alive = false; };
+  }, []);
+  return sections;
+}
+
 /* ترتيب القسم: المفضلة أولًا بترتيبها، ثم بقية العروض بترتيبها الأصلي */
-function orderedOffers(section: SectionId, favMap: Record<SectionId, string[]>): Offer[] {
-  const all = OFFERS.filter((o) => o.section === section);
-  const favs = favMap[section]
-    .map((id) => all.find((o) => o.id === id))
-    .filter((o): o is Offer => !!o);
-  return [...favs, ...all.filter((o) => !favMap[section].includes(o.id))];
+function orderedOffers(all: Offer[], favIds: string[]): Offer[] {
+  const favs = favIds.map((id) => all.find((o) => o.id === id)).filter((o): o is Offer => !!o);
+  return [...favs, ...all.filter((o) => !favIds.includes(o.id))];
 }
 
 /* نص العرض باللغة الحالية */
@@ -1906,6 +1988,7 @@ interface PanelProps {
   metaIndex: number;
   selectedOfferId: string;
   favIds: string[];
+  allOffers: Offer[];
   onChooseOffer: (o: Offer) => void;
   onRecallOffer: (o: Offer) => void;
   highlighted?: boolean;
@@ -1917,7 +2000,7 @@ function SectionPanel(p: PanelProps) {
   const Icon = meta.icon;
   const TypeIcon = meta.id === "proxy" ? ScrollText : BedDouble;
   const fav = FAV_MSG[p.lang];
-  const offers = orderedOffers(meta.id, { hotels: [], madinah: [], umrah: [], proxy: [], [meta.id]: p.favIds });
+  const offers = orderedOffers(p.allOffers, p.favIds);
   /* كل قسم مستقل: التوسيع يعرض 15 عرضًا، والطي يرجع إلى 5 */
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? offers : offers.slice(0, 5);
@@ -1953,7 +2036,7 @@ function SectionPanel(p: PanelProps) {
           {visible.map((o, i) => {
             const selected = o.id === p.selectedOfferId;
             const isFav = p.favIds.includes(o.id);
-            const discount = Math.round((1 - o.priceAfter / o.priceBefore) * 100);
+            const discount = o.priceBefore > o.priceAfter ? Math.round((1 - o.priceAfter / o.priceBefore) * 100) : 0;
             return (
               <article
                 key={o.id}
@@ -1987,9 +2070,11 @@ function SectionPanel(p: PanelProps) {
                     <h4 className="text-[17px] font-extrabold leading-snug [overflow-wrap:anywhere]">{titleOf(o, t)}</h4>
                   </div>
                   <span className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="rounded-full px-2.5 py-1 text-sm font-extrabold text-white" style={{ background: meta.color }}>
-                      {t.discount(discount)}
-                    </span>
+                    {discount > 0 && (
+                      <span className="rounded-full px-2.5 py-1 text-sm font-extrabold text-white" style={{ background: meta.color }}>
+                        {t.discount(discount)}
+                      </span>
+                    )}
                     {o.isDefault && (
                       <span className="rounded-full bg-[var(--gold)] px-2.5 py-1 text-sm font-extrabold text-[var(--dark)]">
                         {t.def}
@@ -1997,14 +2082,18 @@ function SectionPanel(p: PanelProps) {
                     )}
                   </span>
                 </div>
-                <p className="mt-1.5 flex items-center gap-1.5 text-[15px] font-bold" style={{ color: meta.color }}>
-                  <Icon size={17} className="shrink-0" aria-hidden />
-                  <span className="[overflow-wrap:anywhere]">{placeOf(o, t)}</span>
-                </p>
-                <p className="mt-1 flex items-center gap-1.5 text-[15px]">
-                  <TypeIcon size={17} className="shrink-0" aria-hidden />
-                  <span className="[overflow-wrap:anywhere]">{roomOf(o, t)}</span>
-                </p>
+                {placeOf(o, t) && (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[15px] font-bold" style={{ color: meta.color }}>
+                    <Icon size={17} className="shrink-0" aria-hidden />
+                    <span className="[overflow-wrap:anywhere]">{placeOf(o, t)}</span>
+                  </p>
+                )}
+                {roomOf(o, t) && (
+                  <p className="mt-1 flex items-center gap-1.5 text-[15px]">
+                    <TypeIcon size={17} className="shrink-0" aria-hidden />
+                    <span className="[overflow-wrap:anywhere]">{roomOf(o, t)}</span>
+                  </p>
+                )}
                 <p className="mt-1 flex items-center gap-1.5 text-[15px]">
                   <MoonStar size={17} className="shrink-0" aria-hidden />
                   {t.nightsLabel(o.nights)}
@@ -2019,9 +2108,11 @@ function SectionPanel(p: PanelProps) {
                   ))}
                 </ul>
                 <div className="mt-3 rounded-xl px-3 py-2 text-center" style={{ background: meta.soft }}>
-                  <span className="block text-sm font-bold text-[var(--muted)]">
-                    {t.beforeOffer}: <s>{o.priceBefore} {t.currency}</s>
-                  </span>
+                  {o.priceBefore > o.priceAfter && (
+                    <span className="block text-sm font-bold text-[var(--muted)]">
+                      {t.beforeOffer}: <s>{o.priceBefore} {t.currency}</s>
+                    </span>
+                  )}
                   <span className="text-3xl font-extrabold" style={{ color: meta.color }}>{o.priceAfter}</span>
                   <span className="ms-1 text-[15px] font-bold"> {t.units[o.unit]}</span>
                 </div>
@@ -2058,6 +2149,7 @@ function SectionPanel(p: PanelProps) {
             );
           })}
         </div>
+        {offers.length > 5 && (
         <button
           type="button"
           aria-expanded={expanded}
@@ -2068,6 +2160,7 @@ function SectionPanel(p: PanelProps) {
           {expanded ? t.lessOffers : t.moreOffers}
           <ChevronDown size={22} className={expanded ? "rotate-180 transition" : "transition"} aria-hidden />
         </button>
+        )}
       </div>
     </section>
   );
@@ -2121,7 +2214,20 @@ export default function GuestPage() {
   const [alertOfferId, setAlertOfferId] = useState<string | null>(null);
   const alertTimer = useRef<number | null>(null);
   /* الخمسة المفضلة لكل قسم كما حددتها الإدارة، وتُحفظ ليظهر ترتيبها وشاراتها لكل الضيوف */
-  const [favMap] = useState<Record<SectionId, string[]>>(defaultFavMap);
+  /* العروض من قاعدة البيانات إن وصلت، وإلا القائمة المكتوبة في الكود */
+  const dbSections = useProgramOffers();
+  const defaultFavs = useMemo(defaultFavMap, []);
+  const favMap = useMemo<Record<SectionId, string[]>>(() => {
+    const out: Record<SectionId, string[]> = { ...defaultFavs };
+    if (dbSections) {
+      for (const id of SECTION_IDS) {
+        if (dbSections[id].length) out[id] = dbSections[id].filter((o) => o.featured).map((o) => o.id);
+      }
+    }
+    return out;
+  }, [dbSections, defaultFavs]);
+  const sectionOffers = (id: SectionId): Offer[] =>
+    dbSections && dbSections[id].length ? dbSections[id] : OFFERS.filter((o) => o.section === id);
 
   const formRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLElement>(null);
@@ -2478,6 +2584,7 @@ export default function GuestPage() {
               lang={lang}
               metaIndex={i}
               favIds={favMap[meta.id]}
+              allOffers={sectionOffers(meta.id)}
               selectedOfferId={chosen[meta.id]}
               onChooseOffer={chooseOffer}
               onRecallOffer={recallOffer}
@@ -2552,7 +2659,7 @@ export default function GuestPage() {
           <div className="mt-5">
             <span className={labelCls}>{t.chooseOffer} *</span>
             <div className="grid gap-2">
-              {orderedOffers(section, favMap).map((o, i) => {
+              {orderedOffers(sectionOffers(section), favMap[section]).map((o, i) => {
                 const active = o.id === offer.id;
                 return (
                   <button
@@ -2608,7 +2715,9 @@ export default function GuestPage() {
             </p>
             <p className="mt-1 text-base font-bold">
               {t.priceWord}: {offer.priceAfter} {t.units[offer.unit]}
-              <span className="text-[var(--muted)]"> {t.insteadOf} <s>{offer.priceBefore} {t.currency}</s></span>
+              {offer.priceBefore > offer.priceAfter && (
+                <span className="text-[var(--muted)]"> {t.insteadOf} <s>{offer.priceBefore} {t.currency}</s></span>
+              )}
             </p>
             <button
               type="button"

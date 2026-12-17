@@ -5,11 +5,14 @@
 # The server has no outbound network, so it cannot pull from GitHub. CloudShell
 # fetches the artifacts and scp's them over; the server only unpacks and swaps.
 #
-# CloudShell fetches (pinned commit): dist.tar.gz + the two backend files +
-# their pre-merge reference copies.
-# Server: discover paths -> backup dist -> back up the two PHP files -> refuse to
-# overwrite a PHP file that differs from what main had -> unpack dist -> install
-# PHP -> clear artisan caches -> 200 / 401 / 422 checks.
+# This run ships: the frontend build, five PHP files (offers wired to the
+# database: is_featured + sort_order, and a login rate limit) and one new,
+# additive migration. Because the database is touched, it takes a mysqldump
+# first and prints the restore command next to the rollback lines.
+#
+# Server order: backups -> PHP guard -> mysqldump -> migration file -> migrate
+#               -> PHP files -> dist -> caches -> checks
+# Any stop leaves the rollback lines on screen.
 #
 # Dry run: DRY=1 bash umrah-deploy.sh   (prints everything, changes nothing)
 # Writes nothing to ~/.bashrc, ~/.bash_profile, ~/.profile or any startup file.
@@ -19,10 +22,11 @@ set -euo pipefail
 HOST="${HOST:-ubuntu@13.60.63.53}"
 WORK_DIR="${WORK_DIR:-$HOME/umrah-infrastructure}"
 KEY="${KEY:-$WORK_DIR/umrah-server-key.pem}"
-PIN="b2a53d8"                 # artifact commit; override if you re-cut the build
+PIN="${PIN:-b2a53d8}"                 # artifact commit; override if you re-cut the build
 REPO_SLUG="zaidrhs/Umrah-for-residents-and-visitors"
 DRY="${DRY:-0}"
 RAW="https://raw.githubusercontent.com/${REPO_SLUG}/${PIN}"
+MIGRATION="database/migrations/2026_12_17_000001_add_featured_and_sort_order_to_programs_table.php"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -37,25 +41,37 @@ fetch() {  # url, local name
   [ "$n" -gt 100 ] || { echo "FAILED: $2 is only $n bytes"; exit 1; }
   echo "   $2: $n bytes"
 }
+
 echo "== downloading"
-fetch "$RAW/deploy/artifacts/dist.tar.gz"                        dist.tar.gz
-fetch "$RAW/laravel_app/routes/api.php"                          api.php
-fetch "$RAW/laravel_app/app/Http/Controllers/BookingController.php" BookingController.php
-fetch "$RAW/deploy/artifacts/ref-api.php"                        ref-api.php
-fetch "$RAW/deploy/artifacts/ref-BookingController.php"          ref-BookingController.php
+fetch "$RAW/deploy/artifacts/dist.tar.gz" dist.tar.gz
+fetch "$RAW/laravel_app/$MIGRATION"       migration.php
+: > "$TMP/manifest.txt"
+for rel in \
+  "routes/api.php" \
+  "app/Http/Controllers/ProgramController.php" \
+  "app/Http/Controllers/RecordsController.php" \
+  "app/Models/Program.php" \
+  "app/Providers/AppServiceProvider.php" ; do
+  slug="$(basename "$rel")"
+  fetch "$RAW/laravel_app/$rel"              "new-$slug"
+  fetch "$RAW/deploy/artifacts/ref/$slug"    "ref-$slug"
+  echo "$rel|$slug" >> "$TMP/manifest.txt"
+done
 
 tar -tzf "$TMP/dist.tar.gz" >/dev/null || { echo "FAILED: dist.tar.gz is not a valid archive"; exit 1; }
-grep -q "bookings/guest" "$TMP/api.php" || { echo "FAILED: downloaded api.php has no guest booking route"; exit 1; }
-grep -q "storeGuest" "$TMP/BookingController.php" || { echo "FAILED: downloaded controller has no storeGuest"; exit 1; }
+grep -q "is_featured" "$TMP/new-ProgramController.php" || { echo "FAILED: downloaded controller has no is_featured"; exit 1; }
+grep -q "sort_order"  "$TMP/new-Program.php"           || { echo "FAILED: downloaded model has no sort_order"; exit 1; }
+grep -q "throttle:login" "$TMP/new-api.php"            || { echo "FAILED: downloaded api.php has no login throttle"; exit 1; }
+grep -q "is_featured" "$TMP/migration.php"             || { echo "FAILED: migration does not add is_featured"; exit 1; }
 echo "   artifacts verified locally"
 
 echo "== copying to the server"
 scp -q -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" \
-  "$TMP/dist.tar.gz" "$TMP/api.php" "$TMP/BookingController.php" \
-  "$TMP/ref-api.php" "$TMP/ref-BookingController.php" "$HOST:/tmp/" \
+  "$TMP/dist.tar.gz" "$TMP/migration.php" "$TMP/manifest.txt" \
+  "$TMP"/new-*.php "$TMP"/ref-*.php "$HOST:/tmp/" \
   || { echo "FAILED: could not copy to the server"; exit 1; }
 
-ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" "$HOST" "DRY='$DRY' bash -s" <<'REMOTE'
+ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" "$HOST" "DRY='$DRY' MIGRATION_REL='$MIGRATION' bash -s" <<'REMOTE'
 set -euo pipefail
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUPS="/var/www/umrah-app/backups"
@@ -70,13 +86,15 @@ for c in $CANDIDATES; do [ -d "$c" ] && [ -f "$c/index.html" ] && ROOT="$c" && b
 
 LARAVEL_DIR="$(find /var/www -maxdepth 4 -name artisan -not -path '*/vendor/*' 2>/dev/null | head -1 | xargs -r dirname || true)"
 [ -n "$LARAVEL_DIR" ] || { echo "FAILED: could not find laravel_app (no artisan under /var/www)"; exit 1; }
+MIGRATION_LIVE="$LARAVEL_DIR/$MIGRATION_REL"
 
-API_LIVE="$LARAVEL_DIR/routes/api.php"
-CTRL_LIVE="$LARAVEL_DIR/app/Http/Controllers/BookingController.php"
 echo "   ROOT        = $ROOT"
 echo "   LARAVEL_DIR = $LARAVEL_DIR"
-[ -f "$API_LIVE" ] || { echo "FAILED: $API_LIVE not found"; exit 1; }
-[ -f "$CTRL_LIVE" ] || { echo "FAILED: $CTRL_LIVE not found"; exit 1; }
+[ -d "$LARAVEL_DIR/routes" ] || { echo "FAILED: $LARAVEL_DIR/routes not found"; exit 1; }
+[ -f "$LARAVEL_DIR/.env" ]   || { echo "FAILED: $LARAVEL_DIR/.env not found (needed for the database dump)"; exit 1; }
+MANIFEST_ROWS=()
+while IFS='|' read -r rel slug; do [ -n "$rel" ] && MANIFEST_ROWS+=("$rel|$slug"); done < /tmp/manifest.txt
+[ ${#MANIFEST_ROWS[@]} -gt 0 ] || { echo "FAILED: empty manifest"; exit 1; }
 
 if [ "${DRY:-0}" = "1" ]; then
   cat <<PLAN
@@ -84,15 +102,18 @@ if [ "${DRY:-0}" = "1" ]; then
 == DRY RUN — nothing changed. It would run:
 
   backup:  tar -czf $BACKUPS/dist-$STAMP.tar.gz -C $ROOT .
-           cp -a $API_LIVE  $API_LIVE.bak-$STAMP
-           cp -a $CTRL_LIVE $CTRL_LIVE.bak-$STAMP
+           cp -a <each of the 5 PHP files> <file>.bak-$STAMP
   guard:   per PHP file: server == new file -> skip the copy ; == pre-merge reference -> install ; otherwise STOP
+  db dump: mysqldump of \$DB_DATABASE -> $BACKUPS/db-$STAMP.sql
+           plus a restore helper at $BACKUPS/restore-db-$STAMP.sh
+  migrate: sudo -u www-data php artisan migrate --force   (prints the migration it applies)
+  php:     install the 5 files that are not already up to date
   dist:    tar -xzf /tmp/dist.tar.gz -C $ROOT
-  php:     cp /tmp/api.php -> $API_LIVE ; cp /tmp/BookingController.php -> $CTRL_LIVE
-  perms:   chown www-data:www-data on both files and $ROOT
   caches:  php artisan route:clear / config:clear / optimize:clear as www-data
   checks:  GET / -> 200 ; GET /api/bookings -> 401 ; POST /api/bookings/guest {} -> 422
-  rollback: restore dist tar, then put both .bak-$STAMP files back
+           schema: programs.is_featured + programs.sort_order exist
+           GET /api/programs -> 200 and carries is_featured + sort_order
+  rollback: restore dist tar, put the .bak files back, and (if needed) restore the database dump
 PLAN
   exit 0
 fi
@@ -100,14 +121,19 @@ fi
 # ---------- backup first, print rollback before any change ----------
 sudo mkdir -p "$BACKUPS"
 sudo tar -czf "$BACKUPS/dist-$STAMP.tar.gz" -C "$ROOT" .
-sudo cp -a "$API_LIVE"  "$API_LIVE.bak-$STAMP"
-sudo cp -a "$CTRL_LIVE" "$CTRL_LIVE.bak-$STAMP"
 echo "   backup: $BACKUPS/dist-$STAMP.tar.gz"
+for row in "${MANIFEST_ROWS[@]}"; do
+  rel="${row%%|*}"
+  [ -f "$LARAVEL_DIR/$rel" ] || { echo "FAILED: $LARAVEL_DIR/$rel not found"; exit 1; }
+  sudo cp -a "$LARAVEL_DIR/$rel" "$LARAVEL_DIR/$rel.bak-$STAMP"
+done
 echo "   ROLLBACK ANY TIME:"
 echo "     sudo tar -xzf '$BACKUPS/dist-$STAMP.tar.gz' -C '$ROOT'"
-echo "     sudo cp -a '$API_LIVE.bak-$STAMP'  '$API_LIVE'"
-echo "     sudo cp -a '$CTRL_LIVE.bak-$STAMP' '$CTRL_LIVE'"
-echo "     sudo chown -R www-data:www-data '$ROOT' '$API_LIVE' '$CTRL_LIVE'"
+for row in "${MANIFEST_ROWS[@]}"; do
+  rel="${row%%|*}"
+  echo "     sudo cp -a '$LARAVEL_DIR/$rel.bak-$STAMP' '$LARAVEL_DIR/$rel'"
+done
+echo "     sudo chown -R www-data:www-data '$ROOT' '$LARAVEL_DIR/routes' '$LARAVEL_DIR/app'"
 
 # ---------- PHP files: already deployed / reference / anything else ----------
 # Three cases per file:
@@ -135,17 +161,84 @@ check_php() {  # live, incoming, reference, label
   echo "      Merge that by hand, or restore it from the backup above, then run again."
   exit 1
 }
+for row in "${MANIFEST_ROWS[@]}"; do
+  rel="${row%%|*}"; slug="${row##*|}"
+  check_php "$LARAVEL_DIR/$rel" "/tmp/new-$slug" "/tmp/ref-$slug" "$rel"
+done
 
-check_php "$API_LIVE"  /tmp/api.php               /tmp/ref-api.php               "routes/api.php"
-check_php "$CTRL_LIVE" /tmp/BookingController.php /tmp/ref-BookingController.php "app/Http/Controllers/BookingController.php"
+# ---------- database dump (before anything touches the schema) ----------
+envval() { sudo grep -m1 "^$1=" "$LARAVEL_DIR/.env" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+DB_CONN="$(envval DB_CONNECTION)"
+DB_NAME="$(envval DB_DATABASE)"
+DB_USER="$(envval DB_USERNAME)"
+DB_PASS="$(envval DB_PASSWORD)"
+DB_HOST="$(envval DB_HOST)"; DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="$(envval DB_PORT)"; DB_PORT="${DB_PORT:-3306}"
+DUMP="$BACKUPS/db-$STAMP.sql"
+RESTORE="$BACKUPS/restore-db-$STAMP.sh"
 
-# ---------- dist ----------
-echo "== unpacking the new build into $ROOT"
-sudo tar -xzf /tmp/dist.tar.gz -C "$ROOT"
-sudo chown -R www-data:www-data "$ROOT"
+if [ "$DB_CONN" != "mysql" ] && [ "$DB_CONN" != "mariadb" ]; then
+  echo "STOP: DB_CONNECTION is '$DB_CONN', not mysql/mariadb — no dump possible, nothing changed."
+  exit 1
+fi
+command -v mysqldump >/dev/null 2>&1 || { echo "STOP: mysqldump is not installed on the server — no dump possible, nothing changed."; exit 1; }
+[ -n "$DB_NAME" ] && [ -n "$DB_USER" ] || { echo "STOP: DB_DATABASE/DB_USERNAME missing in .env — nothing changed."; exit 1; }
 
-# ---------- php ----------
-echo "== installing the two backend files"
+echo "== database dump before the migration"
+DUMP_TMP="/tmp/db-$STAMP.sql"
+dump_db() {  # $1 = sudo to run the client as root, empty to run as the login user
+  $1 env MYSQL_PWD="$DB_PASS" mysqldump --single-transaction --quick --skip-lock-tables \
+    -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" > "$DUMP_TMP"
+}
+dump_db "" || dump_db sudo || { echo "STOP: mysqldump failed — nothing was migrated or replaced."; exit 1; }
+sudo mv "$DUMP_TMP" "$DUMP"
+sudo chmod 600 "$DUMP"
+echo "   db dump: $DUMP ($(sudo stat -c %s "$DUMP") bytes)"
+{
+  echo '#!/usr/bin/env bash'
+  echo 'set -euo pipefail'
+  echo "ENV_FILE='$LARAVEL_DIR/.env'"
+  echo "DUMP='$DUMP'"
+  cat <<'EOS'
+g() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+H="$(g DB_HOST)"; H="${H:-127.0.0.1}"; P="$(g DB_PORT)"; P="${P:-3306}"
+echo "restoring $DUMP into $(g DB_DATABASE) on $H"
+MYSQL_PWD="$(g DB_PASSWORD)" mysql -h "$H" -P "$P" -u "$(g DB_USERNAME)" "$(g DB_DATABASE)" < "$DUMP"
+echo "database restored"
+EOS
+} > "$RESTORE"
+sudo chmod 700 "$RESTORE"
+echo "   RESTORE THE DATABASE:  sudo bash $RESTORE"
+
+# ---------- the new migration file ----------
+if [ -f "$MIGRATION_LIVE" ] && ! cmp -s "$MIGRATION_LIVE" /tmp/migration.php; then
+  echo "STOP: $MIGRATION_REL already exists on the server with different content. Nothing changed."
+  exit 1
+fi
+sudo cp /tmp/migration.php "$MIGRATION_LIVE"
+sudo chown www-data:www-data "$MIGRATION_LIVE"
+sudo chmod 644 "$MIGRATION_LIVE"
+echo "== migration file in place: $MIGRATION_REL"
+
+# ---------- migrate ----------
+cd "$LARAVEL_DIR"
+echo "== pending migrations before this run"
+sudo -u www-data php artisan migrate:status 2>/dev/null | grep -i pending | tail -5 || echo "   (none listed)"
+echo "== running php artisan migrate --force as www-data"
+if ! sudo -u www-data php artisan migrate --force 2>&1 | tee /tmp/migrate-$STAMP.log; then
+  echo
+  echo "STOP: the migration failed. Nothing else was replaced."
+  echo "      Log: /tmp/migrate-$STAMP.log"
+  echo "      If the schema is in doubt, restore the database first:"
+  echo "        sudo bash $RESTORE"
+  echo "      Then the rollback lines printed above."
+  exit 1
+fi
+echo "== migrations applied in this run"
+grep -E "DONE|Migrating|Nothing to migrate" /tmp/migrate-$STAMP.log | tail -10 || true
+
+# ---------- install the PHP files that need it ----------
+echo "== installing the PHP files"
 install_php() {  # live, incoming, label
   php_live="$1"; php_new="$2"; php_label="$3"
   case " $SKIP_PHP " in
@@ -158,17 +251,25 @@ install_php() {  # live, incoming, label
       echo "   $php_label: installed" ;;
   esac
 }
-install_php "$API_LIVE"  /tmp/api.php               "routes/api.php"
-install_php "$CTRL_LIVE" /tmp/BookingController.php "app/Http/Controllers/BookingController.php"
+for row in "${MANIFEST_ROWS[@]}"; do
+  rel="${row%%|*}"; slug="${row##*|}"
+  install_php "$LARAVEL_DIR/$rel" "/tmp/new-$slug" "$rel"
+done
+
+# ---------- dist ----------
+echo "== unpacking the new build into $ROOT"
+sudo tar -xzf /tmp/dist.tar.gz -C "$ROOT"
+sudo chown -R www-data:www-data "$ROOT"
 
 # ---------- caches ----------
 echo "== clearing Laravel caches"
-cd "$LARAVEL_DIR"
 sudo -u www-data php artisan route:clear 2>&1 | tail -1
 sudo -u www-data php artisan config:clear 2>&1 | tail -1
 sudo -u www-data php artisan optimize:clear 2>&1 | tail -2
 echo "   booking routes:"
 sudo -u www-data php artisan route:list 2>/dev/null | grep -i bookings || echo "   (none listed — the 422 check below will catch it)"
+echo "   login route (throttle must show):"
+sudo -u www-data php artisan route:list 2>/dev/null | grep -i "auth/login" || echo "   (not listed)"
 
 # ---------- checks ----------
 echo "== smoke checks"
@@ -186,18 +287,42 @@ echo "   POST /api/bookings/guest {}  -> $GUEST (must be 422)"
 [ "$GUEST" = "422" ] || { echo "FAILED: guest booking route returned $GUEST instead of 422"; exit 1; }
 echo "   validation says:"; head -c 300 /tmp/guest.json; echo
 
-rm -f /tmp/dist.tar.gz /tmp/api.php /tmp/BookingController.php /tmp/ref-api.php /tmp/ref-BookingController.php
+SCHEMA="$(sudo -u www-data php artisan tinker --execute='echo (\Illuminate\Support\Facades\Schema::hasColumn("programs","is_featured") && \Illuminate\Support\Facades\Schema::hasColumn("programs","sort_order")) ? "ok" : "missing";' 2>/dev/null | tail -1)"
+echo "   schema programs.is_featured + sort_order -> $SCHEMA (must be ok)"
+[ "$SCHEMA" = "ok" ] || { echo "FAILED: the two new columns are not on the programs table"; exit 1; }
+
+PROG="$(curl -s http://127.0.0.1/api/programs || true)"
+PCODE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/programs || true)"
+echo "   GET /api/programs            -> $PCODE (must be 200)"
+[ "$PCODE" = "200" ] || { echo "FAILED: /api/programs returned $PCODE"; exit 1; }
+ROWS="$(printf '%s' "$PROG" | grep -o '"id":' | wc -l | tr -d ' ')"
+if [ "$ROWS" = "0" ]; then
+  echo "   /api/programs returned no rows — columns verified by the schema check above."
+else
+  printf '%s' "$PROG" | grep -q '"is_featured"' || { echo "FAILED: /api/programs does not carry is_featured"; exit 1; }
+  printf '%s' "$PROG" | grep -q '"sort_order"'  || { echo "FAILED: /api/programs does not carry sort_order"; exit 1; }
+  echo "   /api/programs carries is_featured + sort_order ($ROWS rows)"
+fi
+
+echo "== read-only: accounts in the users table (id | email | role | created_at)"
+sudo -u www-data php artisan tinker --execute='foreach (\App\Models\User::orderBy("id")->get(["id","email","role","created_at"]) as $u) { echo $u->id." | ".$u->email." | ".$u->role." | ".$u->created_at.PHP_EOL; }' 2>/dev/null | tail -20 || echo "   (could not read the users table)"
+
+rm -f /tmp/dist.tar.gz /tmp/migration.php /tmp/new-*.php /tmp/ref-*.php /tmp/guest.json
 
 echo
-echo "SUCCESS: new build live, backend files installed, admin reads gated, guest route validates."
+echo "SUCCESS: new build live, offers wired to the database, login throttled, admin reads gated."
 echo "Rollback:"
 echo "  sudo tar -xzf '$BACKUPS/dist-$STAMP.tar.gz' -C '$ROOT'"
-echo "  sudo cp -a '$API_LIVE.bak-$STAMP'  '$API_LIVE'"
-echo "  sudo cp -a '$CTRL_LIVE.bak-$STAMP' '$CTRL_LIVE'"
-echo "  sudo chown -R www-data:www-data '$ROOT' '$API_LIVE' '$CTRL_LIVE'"
+for row in "${MANIFEST_ROWS[@]}"; do
+  rel="${row%%|*}"
+  echo "  sudo cp -a '$LARAVEL_DIR/$rel.bak-$STAMP' '$LARAVEL_DIR/$rel'"
+done
+echo "  sudo bash $RESTORE          # only if you need the database back as it was"
+echo "  sudo chown -R www-data:www-data '$ROOT' '$LARAVEL_DIR/routes' '$LARAVEL_DIR/app'"
 REMOTE
 
 echo
 echo "──────────────────────────────────────────────────────────────"
-echo "http://13.60.63.53/  — new guest page; admin via the \"لوحة الإدارة\" button at the bottom."
+echo "http://13.60.63.53/  — guest page reads the offers from /api/programs."
+echo "Admin: http://13.60.63.53/#admin  (login now throttled: 5 tries/min per email+IP)."
 echo "Use http, not https: the site listens on port 80 with no certificate for the IP."

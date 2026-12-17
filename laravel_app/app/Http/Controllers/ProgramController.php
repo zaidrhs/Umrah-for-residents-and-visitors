@@ -8,7 +8,19 @@ use Illuminate\Support\Str;
 
 class ProgramController extends Controller
 {
-    public function index() { return response()->json(Program::latest()->paginate(15)); }
+    /* القراءة العامة: البرامج المفعّلة فقط، المفضّل أولًا ثم الترتيب ثم الأقدم.
+       is_featured و sort_order يظهران في كل صف تلقائيًا. */
+    public function index()
+    {
+        return response()->json(
+            Program::query()
+                ->where('status', 'active')
+                ->orderByDesc('is_featured')
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->paginate(100)
+        );
+    }
     public function show(Program $program) { return response()->json($program); }
 
     public function store(Request $request)
@@ -20,6 +32,8 @@ class ProgramController extends Controller
             'description' => ['nullable','string','max:5000'],
             'status' => ['nullable','in:active,inactive,hidden'],
             'details' => ['nullable','array'],
+            'is_featured' => ['sometimes','boolean'],
+            'sort_order' => ['sometimes','integer','min:0','max:100000'],
         ]);
         $data['slug'] = $data['slug'] ?? Str::slug($data['name']);
         $data['status'] = $data['status'] ?? 'active';
@@ -35,6 +49,8 @@ class ProgramController extends Controller
             'description' => ['nullable','string','max:5000'],
             'status' => ['sometimes','in:active,inactive,hidden'],
             'details' => ['nullable','array'],
+            'is_featured' => ['sometimes','boolean'],
+            'sort_order' => ['sometimes','integer','min:0','max:100000'],
         ]);
         $program->update($data);
         return response()->json($program);

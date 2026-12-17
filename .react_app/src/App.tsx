@@ -489,7 +489,7 @@ export default function App() {
   const [delegateForm, setDelegateForm] = useState({ recordId: "", baseKey: "", name: "", phone: "", sectionKey: "hotels", sectionLabel: "فندق", active: true });
   const [delegateAdminMsg, setDelegateAdminMsg] = useState("");
   const [delegateAdminBusy, setDelegateAdminBusy] = useState(false);
-  const [programForm, setProgramForm] = useState({ recordId: "", baseId: "", section: "فندق", name: "", baseBedPrice: "100", privateRoomPrice: "220", nightsDefault: "1", description: "", active: true });
+  const [programForm, setProgramForm] = useState({ recordId: "", baseId: "", section: "فندق", name: "", baseBedPrice: "100", privateRoomPrice: "220", nightsDefault: "1", description: "", active: true, isFeatured: false, sortOrder: "0" });
   const [programMsg, setProgramMsg] = useState("");
   const [programBusy, setProgramBusy] = useState(false);
   const [guestAdminMsg, setGuestAdminMsg] = useState("");
@@ -1766,7 +1766,7 @@ export default function App() {
     setDelegateAdminBusy(false);
   }
   function editProgramRow(p: any) {
-    setProgramForm({ recordId: String(p.recordId || ""), baseId: String(p.id || ""), section: String(p.section || "فندق"), name: String(p.name || ""), baseBedPrice: String(p.baseBedPrice ?? 100), privateRoomPrice: String(p.privateRoomPrice ?? 220), nightsDefault: String(p.nightsDefault ?? 1), description: String(p.description || ""), active: p.active !== false });
+    setProgramForm({ recordId: String(p.recordId || ""), baseId: String(p.id || ""), section: String(p.section || "فندق"), name: String(p.name || ""), baseBedPrice: String(p.baseBedPrice ?? 100), privateRoomPrice: String(p.privateRoomPrice ?? 220), nightsDefault: String(p.nightsDefault ?? 1), description: String(p.description || ""), active: p.active !== false, isFeatured: p.is_featured === true || Number(p.is_featured) === 1, sortOrder: String(p.sort_order ?? 0) });
     setProgramMsg("");
     document.getElementById("program-form")?.scrollIntoView({ behavior: "smooth" });
   }
@@ -1779,12 +1779,12 @@ export default function App() {
     if (!base || base <= 0 || !priv || priv <= 0 || !nightsDef || nightsDef < 1) { setProgramMsg("أدخل أسعاراً صحيحة وعدد ليالي افتراضي 1 فأكثر."); return; }
     setProgramBusy(true); setProgramMsg("");
     try {
-      const value = { baseId: programForm.baseId || "", section: programForm.section, name: programForm.name.trim(), baseBedPrice: base, tripleMultiplier: 1.30, doubleMultiplier: 1.50, quintupleMultiplier: 0.90, privateRoomPrice: priv, nightsDefault: nightsDef, description: programForm.description.trim(), active: programForm.active };
+      const value = { baseId: programForm.baseId || "", section: programForm.section, name: programForm.name.trim(), baseBedPrice: base, tripleMultiplier: 1.30, doubleMultiplier: 1.50, quintupleMultiplier: 0.90, privateRoomPrice: priv, nightsDefault: nightsDef, description: programForm.description.trim(), active: programForm.active, is_featured: programForm.isFeatured, sort_order: parseInt(programForm.sortOrder, 10) || 0 };
       if (programForm.recordId) await api("records.replace", { collection: "programs", id: programForm.recordId, value });
       else await api("records.create", { collection: "programs", idempotency_key: `program-${programForm.baseId || programForm.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`, value });
       await reloadAdminLists();
       setProgramMsg("تم حفظ البرنامج في قاعدة البيانات.");
-      setProgramForm({ recordId: "", baseId: "", section: "فندق", name: "", baseBedPrice: "100", privateRoomPrice: "220", nightsDefault: "1", description: "", active: true });
+      setProgramForm({ recordId: "", baseId: "", section: "فندق", name: "", baseBedPrice: "100", privateRoomPrice: "220", nightsDefault: "1", description: "", active: true, isFeatured: false, sortOrder: "0" });
     } catch (e) { setProgramMsg(e instanceof Error ? e.message : "تعذر حفظ البرنامج."); }
     setProgramBusy(false);
   }
@@ -1792,11 +1792,26 @@ export default function App() {
     if (!canManagePrograms) { setProgramMsg("ليس لديك صلاحية — تغيير البرامج للأدمن العام فقط."); return; }
     setProgramBusy(true);
     try {
-      const value = { baseId: p.id, section: p.section, name: p.name, baseBedPrice: p.baseBedPrice, tripleMultiplier: 1.30, doubleMultiplier: 1.50, quintupleMultiplier: 0.90, privateRoomPrice: p.privateRoomPrice, nightsDefault: p.nightsDefault, description: p.description, active: !p.active };
+      const value = { baseId: p.id, section: p.section, name: p.name, baseBedPrice: p.baseBedPrice, tripleMultiplier: 1.30, doubleMultiplier: 1.50, quintupleMultiplier: 0.90, privateRoomPrice: p.privateRoomPrice, nightsDefault: p.nightsDefault, description: p.description, active: !p.active, is_featured: p.is_featured === true || Number(p.is_featured) === 1, sort_order: Number(p.sort_order ?? 0) || 0 };
       if (p.recordId) await api("records.replace", { collection: "programs", id: p.recordId, value });
       else await api("records.create", { collection: "programs", idempotency_key: `program-toggle-${p.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`, value });
       await reloadAdminLists();
     } catch (e) { setProgramMsg(e instanceof Error ? e.message : "تعذر تغيير حالة البرنامج."); }
+    setProgramBusy(false);
+  }
+
+  /* تمييز برنامج كـ«مختار ومفضل من الإدارة» أو إزالته، من صف الجدول مباشرة */
+  async function toggleProgramFeatured(p: any) {
+    if (!canManagePrograms) { setProgramMsg("ليس لديك صلاحية — تغيير البرامج للأدمن العام فقط."); return; }
+    setProgramBusy(true);
+    const wasFeatured = p.is_featured === true || Number(p.is_featured) === 1;
+    try {
+      const value = { baseId: p.id, section: p.section, name: p.name, baseBedPrice: p.baseBedPrice, tripleMultiplier: 1.30, doubleMultiplier: 1.50, quintupleMultiplier: 0.90, privateRoomPrice: p.privateRoomPrice, nightsDefault: p.nightsDefault, description: p.description, active: p.active !== false, is_featured: !wasFeatured, sort_order: Number(p.sort_order ?? 0) || 0 };
+      if (p.recordId) await api("records.replace", { collection: "programs", id: p.recordId, value });
+      else await api("records.create", { collection: "programs", idempotency_key: `program-feature-${p.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`, value });
+      await reloadAdminLists();
+      setProgramMsg(!wasFeatured ? "تم تمييز البرنامج كمختار ومفضل من الإدارة." : "تم إلغاء تمييز البرنامج.");
+    } catch (e) { setProgramMsg(e instanceof Error ? e.message : "تعذر تغيير التمييز."); }
     setProgramBusy(false);
   }
   async function setGuestDocStatus(g: any, status: string) {
@@ -2983,11 +2998,11 @@ export default function App() {
             <div className="p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap gap-2">
                 <div className="relative min-w-[220px] flex-1"><Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className="w-full rounded-full border border-slate-300 px-9 py-2.5 text-sm font-bold outline-none focus:border-[#084c35]" value={adminProgramSearch} onChange={e => setAdminProgramSearch(e.target.value)} placeholder="بحث باسم البرنامج / القسم" /></div>
-                {canManagePrograms && <button type="button" onClick={() => { setProgramForm({ recordId: "", baseId: "", section: "فندق", name: "", baseBedPrice: "100", privateRoomPrice: "220", nightsDefault: "1", description: "", active: true }); setProgramMsg(""); }} className="flex items-center gap-1 rounded-full bg-[#084c35] px-4 py-2.5 text-sm font-black text-white"><Plus size={16} /> إضافة برنامج</button>}
+                {canManagePrograms && <button type="button" onClick={() => { setProgramForm({ recordId: "", baseId: "", section: "فندق", name: "", baseBedPrice: "100", privateRoomPrice: "220", nightsDefault: "1", description: "", active: true, isFeatured: false, sortOrder: "0" }); setProgramMsg(""); }} className="flex items-center gap-1 rounded-full bg-[#084c35] px-4 py-2.5 text-sm font-black text-white"><Plus size={16} /> إضافة برنامج</button>}
               </div>
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full min-w-[760px] text-right text-sm">
-                  <thead><tr className="bg-slate-50 text-xs text-slate-500"><th className="px-3 py-2.5 font-black">البرنامج</th><th className="px-3 py-2.5 font-black">القسم</th><th className="px-3 py-2.5 font-black">سعر سرير الرباعية</th><th className="px-3 py-2.5 font-black">ثلاثية ×1.30</th><th className="px-3 py-2.5 font-black">ثنائية ×1.50</th><th className="px-3 py-2.5 font-black">خماسية ×0.90</th><th className="px-3 py-2.5 font-black">غرفة خاصة</th><th className="px-3 py-2.5 font-black">الليالي</th><th className="px-3 py-2.5 font-black">الحالة</th><th className="px-3 py-2.5 font-black">إجراء</th></tr></thead>
+                  <thead><tr className="bg-slate-50 text-xs text-slate-500"><th className="px-3 py-2.5 font-black">البرنامج</th><th className="px-3 py-2.5 font-black">القسم</th><th className="px-3 py-2.5 font-black">سعر سرير الرباعية</th><th className="px-3 py-2.5 font-black">ثلاثية ×1.30</th><th className="px-3 py-2.5 font-black">ثنائية ×1.50</th><th className="px-3 py-2.5 font-black">خماسية ×0.90</th><th className="px-3 py-2.5 font-black">غرفة خاصة</th><th className="px-3 py-2.5 font-black">الليالي</th><th className="px-3 py-2.5 font-black">مفضّل</th><th className="px-3 py-2.5 font-black">الترتيب</th><th className="px-3 py-2.5 font-black">الحالة</th><th className="px-3 py-2.5 font-black">إجراء</th></tr></thead>
                   <tbody>
                     {filteredAdminPrograms.map((p: any) => (
                       <tr key={p.id} className="border-t border-slate-100">
@@ -2999,6 +3014,8 @@ export default function App() {
                         <td className="px-3 py-2.5 font-bold">{Math.round(p.baseBedPrice * 0.90)} ريال</td>
                         <td className="px-3 py-2.5 font-black">{p.privateRoomPrice} ريال</td>
                         <td className="px-3 py-2.5 font-bold">{p.nightsDefault}</td>
+                        <td className="px-3 py-2.5">{canManagePrograms ? <button type="button" onClick={() => toggleProgramFeatured(p)} className={`rounded-full px-3 py-1 text-xs font-black ${p.is_featured === true || Number(p.is_featured) === 1 ? "bg-[#fbf6e3] text-[#8a6a18]" : "bg-slate-200 text-slate-600"}`}>{p.is_featured === true || Number(p.is_featured) === 1 ? "⭐ مفضّل" : "غير مفضّل"}</button> : <span className="text-xs font-bold text-slate-500">{p.is_featured === true || Number(p.is_featured) === 1 ? "⭐" : "—"}</span>}</td>
+                        <td className="px-3 py-2.5 font-black">{Number(p.sort_order ?? 0) || 0}</td>
                         <td className="px-3 py-2.5">{canManagePrograms ? <button type="button" onClick={() => toggleProgramActive(p)} className={`rounded-full px-3 py-1 text-xs font-black ${p.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>{p.active ? "مفعّل" : "متوقف"}</button> : <span className={`rounded-full px-3 py-1 text-xs font-black ${p.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>{p.active ? "مفعّل" : "متوقف"}</span>}</td>
                         <td className="px-3 py-2.5">{canManagePrograms ? <button type="button" onClick={() => editProgramRow(p)} className="flex items-center gap-1 rounded-full border border-slate-300 px-2.5 py-1.5 text-xs font-black"><Pencil size={12} /> تعديل الأسعار</button> : <span className="text-xs font-bold text-slate-500">عرض فقط</span>}</td>
                       </tr>
@@ -3017,6 +3034,10 @@ export default function App() {
                   <div><label className="mb-1 block text-sm font-bold">الوصف</label><input className="gold-input" value={programForm.description} onChange={e => setProgramForm({ ...programForm, description: e.target.value })} placeholder="وصف مختصر للبرنامج" /></div>
                 </div>
                 <p className="mt-2 text-xs font-bold text-[#e7c35a]">المعاملات ثابتة: ثلاثية ×1.30 — ثنائية ×1.50 — خماسية ×0.90 من سعر الرباعية.</p>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <label className="flex items-center gap-2 rounded-full bg-[#1a2f28] px-4 py-3 text-sm font-bold"><input type="checkbox" checked={programForm.isFeatured} onChange={e => setProgramForm({ ...programForm, isFeatured: e.target.checked })} className="h-4 w-4 accent-[#e7c35a]" /> ⭐ مختار ومفضل من الإدارة</label>
+                  <div className="flex items-center gap-2"><label className="shrink-0 text-sm font-bold">ترتيب العرض</label><input className="gold-input" inputMode="numeric" value={programForm.sortOrder} onChange={e => setProgramForm({ ...programForm, sortOrder: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" /></div>
+                </div>
                 <label className="mt-2 flex items-center gap-2 rounded-full bg-[#1a2f28] px-4 py-3 text-sm font-bold"><input type="checkbox" checked={programForm.active} onChange={e => setProgramForm({ ...programForm, active: e.target.checked })} className="h-4 w-4 accent-[#e7c35a]" /> برنامج مفعّل</label>
                 {programMsg && <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">{programMsg}</p>}
                 {canManagePrograms ? <button type="button" onClick={saveProgramRow} disabled={programBusy} className="mt-3 w-full rounded-xl bg-[#e7c35a] px-4 py-3 font-black text-[#12221d] disabled:opacity-60">{programBusy ? "جارٍ الحفظ…" : "حفظ البرنامج"}</button> : <p className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-center text-sm font-black text-red-800">ليس لديك صلاحية — تغيير البرامج للأدمن العام فقط.</p>}

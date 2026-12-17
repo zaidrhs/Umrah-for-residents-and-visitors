@@ -166,12 +166,22 @@ class RecordsController extends Controller
         if ($collection === 'programs') {
             $name = trim((string) ($value['name'] ?? ''));
             if ($name === '') return null;
+            /* بقية الحقول تُحفظ في details: القسم والأسعار والليالي والتفعيل.
+               نستبعد أعمدة الجدول نفسها حتى لا تتكرر داخل details. */
+            $base = is_array($value['details'] ?? null) ? $value['details'] : [];
+            $flat = $value;
+            foreach (['id', 'slug', 'name', 'description', 'status', 'details', 'is_featured', 'sort_order', 'created_at', 'updated_at'] as $column) {
+                unset($flat[$column]);
+            }
+            $details = array_merge($base, $flat);
             return [
                 'name' => $name,
                 'slug' => $value['slug'] ?? null,
                 'description' => $value['description'] ?? null,
                 'status' => $value['status'] ?? 'active',
-                'details' => $value['details'] ?? $value,
+                'is_featured' => (bool) ($value['is_featured'] ?? false),
+                'sort_order' => (int) ($value['sort_order'] ?? 0),
+                'details' => $details ?: null,
             ];
         }
         if ($collection === 'proxy_performers') {

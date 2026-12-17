@@ -17,7 +17,10 @@ Route::get('/webhook/whatsapp', [WhatsAppWebhookController::class, 'verify'])->n
 Route::post('/webhook/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('webhook.whatsapp.receive');
 
 Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');
-Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
+/* الدخول محدود: خمس محاولات في الدقيقة لكل (إيميل + IP) عبر محدد login في AppServiceProvider */
+Route::post('/auth/login', [AuthController::class, 'login'])
+    ->middleware('throttle:login')
+    ->name('auth.login');
 
 Route::get('/programs', [ProgramController::class, 'index'])->name('programs.index');
 Route::get('/programs/{program}', [ProgramController::class, 'show'])->name('programs.show');
