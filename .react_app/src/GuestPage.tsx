@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import LangMenu from "./LangMenu";
 import { bookingApi } from "./api";
 import {
   BedDouble, Building2, CalendarDays, Check, ChevronDown, MoonStar, ScrollText,
   Minus, Plus, Send, Users, Bus, Sparkles, ClipboardList, MessageCircle,
-  BadgePercent, Clock3, Info, ShieldCheck, Store, Share2, Globe, FileImage, SkipForward, RefreshCcw, Palette,
+  BadgePercent, Clock3, Info, ShieldCheck, Store, Share2, FileImage, SkipForward, RefreshCcw, Palette,
 } from "lucide-react";
 
 /* ---------- اللغات المعتمدة ---------- */
@@ -2414,21 +2415,12 @@ export default function GuestPage() {
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <label className="flex min-h-12 items-center gap-1 rounded-full bg-[var(--card)] px-2 text-[var(--dark)] shadow sm:gap-2 sm:px-3">
-              <Globe size={22} className="hidden shrink-0 text-[var(--green)] sm:block" aria-hidden />
-              <span className="sr-only">{t.language}</span>
-              <select
-                aria-label={t.language}
-                value={lang}
-                onChange={(e) => setLang(e.target.value as Lang)}
-                className="max-w-[62px] appearance-none bg-transparent text-base font-extrabold outline-none min-[360px]:max-w-[78px] sm:max-w-[168px]"
-              >
-                {LANGS.map((l) => (
-                  <option key={l.code} value={l.code}>{l.name}</option>
-                ))}
-              </select>
-              <ChevronDown size={14} className="shrink-0 text-[var(--green)]" aria-hidden />
-            </label>
+            <LangMenu
+              value={lang}
+              options={LANGS}
+              label={t.language}
+              onChange={(code) => setLang(code as Lang)}
+            />
             <a
               href="https://wa.me/966535886495"
               target="_blank"
