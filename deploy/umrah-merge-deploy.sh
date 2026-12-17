@@ -45,6 +45,7 @@ fetch() {  # url, local name
 echo "== downloading"
 fetch "$RAW/deploy/artifacts/dist.tar.gz" dist.tar.gz
 fetch "$RAW/laravel_app/$MIGRATION"       migration.php
+fetch "$RAW/deploy/scripts/dbcheck.php"    dbcheck.php
 : > "$TMP/manifest.txt"
 for rel in \
   "routes/api.php" \
@@ -67,7 +68,7 @@ echo "   artifacts verified locally"
 
 echo "== copying to the server"
 scp -q -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" \
-  "$TMP/dist.tar.gz" "$TMP/migration.php" "$TMP/manifest.txt" \
+  "$TMP/dist.tar.gz" "$TMP/migration.php" "$TMP/dbcheck.php" "$TMP/manifest.txt" \
   "$TMP"/new-*.php "$TMP"/ref-*.php "$HOST:/tmp/" \
   || { echo "FAILED: could not copy to the server"; exit 1; }
 
@@ -231,7 +232,7 @@ echo "== migration file in place: $MIGRATION_REL"
 cd "$LARAVEL_DIR"
 echo "== pending migrations before this run"
 sudo -u www-data php artisan migrate:status 2>/dev/null | grep -i pending | tail -5 || echo "   (none listed)"
-COLS="$(sudo -u www-data php artisan tinker --execute='echo (\Illuminate\Support\Facades\Schema::hasColumn("programs","is_featured") && \Illuminate\Support\Facades\Schema::hasColumn("programs","sort_order")) ? "present" : "missing";' 2>/dev/null | tail -1)"
+COLS="$( (sudo -u www-data php artisan tinker --execute='echo (\Illuminate\Support\Facades\Schema::hasColumn("programs","is_featured") && \Illuminate\Support\Facades\Schema::hasColumn("programs","sort_order")) ? "present" : "missing";' 2>/dev/null || true) | tail -1 || true)"
 if [ "$COLS" = "present" ]; then
   echo "   the two columns already exist — migrate will only record the migration, no DDL"
 fi
@@ -306,9 +307,10 @@ echo "   POST /api/bookings/guest {}  -> $GUEST (must be 422)"
 [ "$GUEST" = "422" ] || { echo "FAILED: guest booking route returned $GUEST instead of 422"; exit 1; }
 echo "   validation says:"; head -c 300 /tmp/guest.json; echo
 
-SCHEMA="$(sudo -u www-data php artisan tinker --execute='echo (\Illuminate\Support\Facades\Schema::hasColumn("programs","is_featured") && \Illuminate\Support\Facades\Schema::hasColumn("programs","sort_order")) ? "ok" : "missing";' 2>/dev/null | tail -1)"
-echo "   schema programs.is_featured + sort_order -> $SCHEMA (must be ok)"
-[ "$SCHEMA" = "ok" ] || { echo "FAILED: the two new columns are not on the programs table"; exit 1; }
+SCHEMA="$(sudo -u www-data php /tmp/dbcheck.php columns "$LARAVEL_DIR/.env" 2>&1 || true)"
+echo "   schema check:"; printf '%s\n' "$SCHEMA" | sed 's/^/     /'
+printf '%s' "$SCHEMA" | grep -q 'is_featured: present' || { echo "FAILED: programs.is_featured is not on the table"; exit 1; }
+printf '%s' "$SCHEMA" | grep -q 'sort_order: present'  || { echo "FAILED: programs.sort_order is not on the table"; exit 1; }
 
 PROG="$(curl -s http://127.0.0.1/api/programs || true)"
 PCODE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/programs || true)"
@@ -326,7 +328,7 @@ fi
 echo "== read-only: accounts in the users table (id | email | role | created_at)"
 sudo -u www-data php artisan tinker --execute='foreach (\App\Models\User::orderBy("id")->get(["id","email","role","created_at"]) as $u) { echo $u->id." | ".$u->email." | ".$u->role." | ".$u->created_at.PHP_EOL; }' 2>/dev/null | tail -20 || echo "   (could not read the users table)"
 
-rm -f /tmp/dist.tar.gz /tmp/migration.php /tmp/new-*.php /tmp/ref-*.php /tmp/guest.json
+rm -f /tmp/dist.tar.gz /tmp/migration.php /tmp/dbcheck.php /tmp/new-*.php /tmp/ref-*.php /tmp/guest.json
 
 echo
 echo "SUCCESS: new build live, offers wired to the database, login throttled, admin reads gated."
