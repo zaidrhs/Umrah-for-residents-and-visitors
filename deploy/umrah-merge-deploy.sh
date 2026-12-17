@@ -22,7 +22,7 @@ set -euo pipefail
 HOST="${HOST:-ubuntu@13.60.63.53}"
 WORK_DIR="${WORK_DIR:-$HOME/umrah-infrastructure}"
 KEY="${KEY:-$WORK_DIR/umrah-server-key.pem}"
-PIN="a1ad682"                 # artifact commit; override if you re-cut the build
+PIN="65af35e"                 # artifact commit; override if you re-cut the build
 REPO_SLUG="zaidrhs/Umrah-for-residents-and-visitors"
 DRY="${DRY:-0}"
 RAW="https://raw.githubusercontent.com/${REPO_SLUG}/${PIN}"

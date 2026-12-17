@@ -22,7 +22,7 @@ set -euo pipefail
 HOST="${HOST:-ubuntu@13.60.63.53}"
 WORK_DIR="${WORK_DIR:-$HOME/umrah-infrastructure}"
 KEY="${KEY:-$WORK_DIR/umrah-server-key.pem}"
-PIN="${PIN:-a1ad682}"                 # commit that holds the migration file
+PIN="${PIN:-65af35e}"                 # commit that holds the migration file
 REPO_SLUG="zaidrhs/Umrah-for-residents-and-visitors"
 DRY="${DRY:-0}"
 MIGRATION_REL="database/migrations/2026_12_17_000001_add_featured_and_sort_order_to_programs_table.php"
