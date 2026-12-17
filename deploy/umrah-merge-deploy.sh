@@ -86,7 +86,7 @@ if [ "${DRY:-0}" = "1" ]; then
   backup:  tar -czf $BACKUPS/dist-$STAMP.tar.gz -C $ROOT .
            cp -a $API_LIVE  $API_LIVE.bak-$STAMP
            cp -a $CTRL_LIVE $CTRL_LIVE.bak-$STAMP
-  guard:   diff each live PHP file against its pre-merge reference; STOP on any difference
+  guard:   per PHP file: server == new file -> skip the copy ; == pre-merge reference -> install ; otherwise STOP
   dist:    tar -xzf /tmp/dist.tar.gz -C $ROOT
   php:     cp /tmp/api.php -> $API_LIVE ; cp /tmp/BookingController.php -> $CTRL_LIVE
   perms:   chown www-data:www-data on both files and $ROOT
@@ -109,21 +109,35 @@ echo "     sudo cp -a '$API_LIVE.bak-$STAMP'  '$API_LIVE'"
 echo "     sudo cp -a '$CTRL_LIVE.bak-$STAMP' '$CTRL_LIVE'"
 echo "     sudo chown -R www-data:www-data '$ROOT' '$API_LIVE' '$CTRL_LIVE'"
 
-# ---------- refuse to clobber a locally edited PHP file ----------
-for pair in "$API_LIVE:/tmp/ref-api.php:routes/api.php" "$CTRL_LIVE:/tmp/ref-BookingController.php:app/Http/Controllers/BookingController.php"; do
-  live="${pair%%:*}"; rest="${pair#*:}"; ref="${rest%%:*}"; label="${rest#*:}"
-  if ! cmp -s "$live" "$ref"; then
-    echo
-    echo "STOP: $label on the server is not what main had before this deploy."
-    echo "      Someone edited it there. Nothing was overwritten."
-    echo "      Diff (reference -> server):"
-    diff -u "$ref" "$live" | head -60 || true
-    echo
-    echo "      Merge that by hand, or restore it from the backup above, then run again."
-    exit 1
+# ---------- PHP files: already deployed / reference / anything else ----------
+# Three cases per file:
+#   1. server file == the new file            -> already deployed: skip the copy, carry on
+#   2. server file == the pre-merge reference -> safe: install the new file
+#   3. neither                                -> STOP with the diff, nothing overwritten
+SKIP_PHP=""
+check_php() {  # live, incoming, reference, label
+  php_live="$1"; php_new="$2"; php_ref="$3"; php_label="$4"
+  if cmp -s "$php_live" "$php_new"; then
+    echo "   $php_label: already the new file on the server -> skipping the copy"
+    SKIP_PHP="$SKIP_PHP $php_live"
+    return 0
   fi
-  echo "   $label matches the reference"
-done
+  if cmp -s "$php_live" "$php_ref"; then
+    echo "   $php_label: matches the pre-merge reference -> installing the new file"
+    return 0
+  fi
+  echo
+  echo "STOP: $php_label on the server is neither the new file nor the pre-merge reference."
+  echo "      Someone edited it there. Nothing was overwritten."
+  echo "      Diff (reference -> server):"
+  diff -u "$php_ref" "$php_live" | head -60 || true
+  echo
+  echo "      Merge that by hand, or restore it from the backup above, then run again."
+  exit 1
+}
+
+check_php "$API_LIVE"  /tmp/api.php               /tmp/ref-api.php               "routes/api.php"
+check_php "$CTRL_LIVE" /tmp/BookingController.php /tmp/ref-BookingController.php "app/Http/Controllers/BookingController.php"
 
 # ---------- dist ----------
 echo "== unpacking the new build into $ROOT"
@@ -132,10 +146,20 @@ sudo chown -R www-data:www-data "$ROOT"
 
 # ---------- php ----------
 echo "== installing the two backend files"
-sudo cp /tmp/api.php "$API_LIVE"
-sudo cp /tmp/BookingController.php "$CTRL_LIVE"
-sudo chown www-data:www-data "$API_LIVE" "$CTRL_LIVE"
-sudo chmod 644 "$API_LIVE" "$CTRL_LIVE"
+install_php() {  # live, incoming, label
+  php_live="$1"; php_new="$2"; php_label="$3"
+  case " $SKIP_PHP " in
+    *" $php_live "*)
+      echo "   $php_label: already up to date -> no copy needed" ;;
+    *)
+      sudo cp "$php_new" "$php_live"
+      sudo chown www-data:www-data "$php_live"
+      sudo chmod 644 "$php_live"
+      echo "   $php_label: installed" ;;
+  esac
+}
+install_php "$API_LIVE"  /tmp/api.php               "routes/api.php"
+install_php "$CTRL_LIVE" /tmp/BookingController.php "app/Http/Controllers/BookingController.php"
 
 # ---------- caches ----------
 echo "== clearing Laravel caches"
