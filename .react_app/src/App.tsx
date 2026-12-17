@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BedDouble, Building2, CalendarDays, CheckCircle2, ClipboardCopy, Clock3, CreditCard, Database, HeartHandshake, Hotel, LayoutDashboard, MapPin, MoonStar, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, Sparkles, Star, Trash2, User, Users } from "lucide-react";
 import { apiRequest as realApiRequest } from "./api";
 import GuestPage from "./GuestPage";
+import LoginScreen from "./LoginScreen";
 
 type Lang = "ar" | "en" | "ur" | "id" | "fr";
 type ServiceKey = "hotels" | "madinah" | "umrah" | "proxy";
@@ -660,8 +661,10 @@ export default function App() {
   const trackerSteps = needsHotelApproval ? ["الحجز", "الإدارة", delegateStageLabel, "التعديل", "الضيف", delegateFinalLabel, "مؤكد نهائياً"] : ["الحجز", "الإدارة", "التعديل", "الضيف", "مؤكد نهائياً"];
   const trackerStage = needsHotelApproval ? (bookingStatus === "pending_hotel" ? 2 : bookingStatus === "pending_review" && hasHotelPreApproval ? 3 : bookingStatus === "pending_guest" ? 4 : bookingStatus === "pending_final" ? 5 : isFinalBooking ? 6 : bookingStatus === "hotel_rejected_pending_admin" ? 1 : bookingStatus === "rejected_pending_admin" ? 3 : 1) : (bookingStatus === "pending_guest" ? 3 : bookingStatus === "approved" ? 4 : bookingStatus === "rejected_pending_admin" ? 2 : 1);
 
-  async function submitAuth() {
-    if (!authEmail.trim() || !authPassword.trim() || (authMode === "register" && !authName.trim())) {
+  async function submitAuth(emailOverride?: string, passwordOverride?: string) {
+    const email = (emailOverride ?? authEmail).trim();
+    const password = passwordOverride ?? authPassword;
+    if (!email || !password || (authMode === "register" && !authName.trim())) {
       setAuthMsg("أكمل بيانات تسجيل الدخول.");
       return;
     }
@@ -669,8 +672,8 @@ export default function App() {
     setAuthMsg("");
     try {
       const body = authMode === "register"
-        ? { name: authName.trim(), email: authEmail.trim(), password: authPassword, password_confirmation: authPassword }
-        : { email: authEmail.trim(), password: authPassword };
+        ? { name: authName.trim(), email, password, password_confirmation: password }
+        : { email, password };
       const response = await apiRequest(authMode === "register" ? "/auth/register" : "/auth/login", {
         method: "POST",
         body: JSON.stringify(body),
@@ -680,6 +683,7 @@ export default function App() {
       setAuthUser(response.user);
       setAuthMsg(authMode === "register" ? "تم إنشاء الحساب وتسجيل الدخول." : "تم تسجيل الدخول.");
       setAuthPassword("");
+      setLegacyView(true);
       await reloadRecords();
     } catch (error) {
       setAuthMsg(error instanceof Error ? error.message : "تعذر تسجيل الدخول.");
@@ -1876,10 +1880,20 @@ export default function App() {
     ...proxySaved.filter((r: any) => r.value?.delegateRating?.status === "submitted").map((r: any) => ({ kind: "proxy", id: r.id, targetName: r.value.delegateRating.targetName || r.value?.performer || "", targetRole: "منفذ العمرة", stars: Number(r.value.delegateRating.stars || 0), note: String(r.value.delegateRating.note || ""), at: r.value.delegateRating.submittedAt || "", guest: r.value?.proxyName || "", service: "عمرة بالإنابة", offer: `عن ${r.value?.deceased || ""}` })),
   ].sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 
-  /* الصفحة العامة الجديدة للزائر. لا شيء من الإدارة تغيّر: نفس المكوّن ونفس الشاشات
-     تُعرض كما هي بمجرد وجود جلسة أو اختيار الدخول من زر لوحة الإدارة. */
-  if (!authUser && !legacyView) {
-    return <GuestPage onAdminEntry={() => setLegacyView(true)} />;
+  /* الزائر يرى الصفحة الجديدة فقط. زر «لوحة الإدارة» يفتح شاشة دخول داخل نفس التصميم،
+     ولا تُعرض أي واجهة قديمة قبل تسجيل الدخول. بعد الدخول تُعرض لوحة الإدارة كما هي. */
+  if (!authUser) {
+    if (!legacyView) {
+      return <GuestPage onAdminEntry={() => { setAuthMsg(""); setLegacyView(true); }} />;
+    }
+    return (
+      <LoginScreen
+        busy={authBusy}
+        message={authMsg}
+        onBack={() => { setAuthMsg(""); setLegacyView(false); }}
+        onSubmit={(email, password) => { void submitAuth(email, password); }}
+      />
+    );
   }
 
   return (
@@ -1919,7 +1933,7 @@ export default function App() {
               )}
               <input value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="البريد الإلكتروني" type="email" className="rounded-lg border px-3 py-2" />
               <input value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="كلمة المرور" type="password" className="rounded-lg border px-3 py-2" />
-              <button type="button" disabled={authBusy} onClick={submitAuth} className="rounded-lg bg-[#084c35] px-4 py-2 font-black text-white disabled:opacity-60">
+              <button type="button" disabled={authBusy} onClick={() => void submitAuth()} className="rounded-lg bg-[#084c35] px-4 py-2 font-black text-white disabled:opacity-60">
                 {authBusy ? "جارٍ..." : authMode === "register" ? "إنشاء" : "دخول"}
               </button>
             </div>
