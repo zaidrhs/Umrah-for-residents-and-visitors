@@ -24,6 +24,13 @@ class RecordsController extends Controller
         $args = $data['args'];
         $collection = (string) ($args['collection'] ?? '');
 
+        /* هذا المسار كله لوحة إدارة: مجموعات app_records كانت تُقرأ وتُكتب من أي حساب مسجّل،
+           وأي زائر ينشئ حسابًا من /auth/register. لا يمر منه شيء لحساب دوره user. */
+        $user = $request->user();
+        if (!$user || !in_array($user->role, ['admin', 'super_admin', 'bookings_manager', 'delegate', 'accountant', 'viewer'], true)) {
+            return response()->json(['error' => 'صلاحيات الإدارة مطلوبة'], 403);
+        }
+
         if (!preg_match('/^[a-zA-Z0-9_]+$/', $collection)) {
             return response()->json(['error' => 'مجموعة غير صالحة'], 422);
         }

@@ -692,6 +692,8 @@ export default function App() {
       setAuthMsg(authMode === "register" ? "تم إنشاء الحساب وتسجيل الدخول." : "تم تسجيل الدخول.");
       setAuthPassword("");
       await reloadRecords();
+      /* القوائم كانت تُحمَّل مرة واحدة قبل وجود التوكن، فتظهر رسالة "تعذر تحميل قوائم الإدارات" */
+      void reloadAdminLists();
     } catch (error) {
       setAuthMsg(error instanceof Error ? error.message : "تعذر تسجيل الدخول.");
     } finally {
@@ -1786,6 +1788,18 @@ export default function App() {
       setProgramMsg("تم حفظ البرنامج في قاعدة البيانات.");
       setProgramForm({ recordId: "", baseId: "", section: "فندق", name: "", baseBedPrice: "100", privateRoomPrice: "220", nightsDefault: "1", description: "", active: true, isFeatured: false, sortOrder: "0" });
     } catch (e) { setProgramMsg(e instanceof Error ? e.message : "تعذر حفظ البرنامج."); }
+    setProgramBusy(false);
+  }
+  async function deleteProgramRow(p: any) {
+    if (!canManagePrograms) { setProgramMsg("ليس لديك صلاحية — تغيير البرامج للأدمن العام فقط."); return; }
+    if (!p.recordId) { setProgramMsg("البرنامج الافتراضي لا يُحذف — عدّل قيمه أو أوقفه."); return; }
+    if (!window.confirm(`حذف البرنامج «${p.name}»؟`)) return;
+    setProgramBusy(true);
+    try {
+      await api("records.delete", { collection: "programs", id: p.recordId });
+      await reloadAdminLists();
+      setProgramMsg("تم حذف البرنامج.");
+    } catch (e) { setProgramMsg(e instanceof Error ? e.message : "تعذر حذف البرنامج."); }
     setProgramBusy(false);
   }
   async function toggleProgramActive(p: any) {
@@ -3017,7 +3031,7 @@ export default function App() {
                         <td className="px-3 py-2.5">{canManagePrograms ? <button type="button" onClick={() => toggleProgramFeatured(p)} className={`rounded-full px-3 py-1 text-xs font-black ${p.is_featured === true || Number(p.is_featured) === 1 ? "bg-[#fbf6e3] text-[#8a6a18]" : "bg-slate-200 text-slate-600"}`}>{p.is_featured === true || Number(p.is_featured) === 1 ? "⭐ مفضّل" : "غير مفضّل"}</button> : <span className="text-xs font-bold text-slate-500">{p.is_featured === true || Number(p.is_featured) === 1 ? "⭐" : "—"}</span>}</td>
                         <td className="px-3 py-2.5 font-black">{Number(p.sort_order ?? 0) || 0}</td>
                         <td className="px-3 py-2.5">{canManagePrograms ? <button type="button" onClick={() => toggleProgramActive(p)} className={`rounded-full px-3 py-1 text-xs font-black ${p.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>{p.active ? "مفعّل" : "متوقف"}</button> : <span className={`rounded-full px-3 py-1 text-xs font-black ${p.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>{p.active ? "مفعّل" : "متوقف"}</span>}</td>
-                        <td className="px-3 py-2.5">{canManagePrograms ? <button type="button" onClick={() => editProgramRow(p)} className="flex items-center gap-1 rounded-full border border-slate-300 px-2.5 py-1.5 text-xs font-black"><Pencil size={12} /> تعديل الأسعار</button> : <span className="text-xs font-bold text-slate-500">عرض فقط</span>}</td>
+                        <td className="px-3 py-2.5">{canManagePrograms ? <div className="flex flex-wrap items-center gap-1.5"><button type="button" onClick={() => editProgramRow(p)} className="flex items-center gap-1 rounded-full border border-slate-300 px-2.5 py-1.5 text-xs font-black"><Pencil size={12} /> تعديل الأسعار</button>{p.recordId ? <button type="button" onClick={() => void deleteProgramRow(p)} disabled={programBusy} className="flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-black text-red-700 disabled:opacity-60"><Trash2 size={12} /> حذف</button> : null}</div> : <span className="text-xs font-bold text-slate-500">عرض فقط</span>}</td>
                       </tr>
                     ))}
                   </tbody>

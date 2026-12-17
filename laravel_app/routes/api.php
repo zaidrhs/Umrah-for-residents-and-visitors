@@ -16,7 +16,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/webhook/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhook.whatsapp.verify');
 Route::post('/webhook/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('webhook.whatsapp.receive');
 
-Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');
+/* التسجيل عام: بلا حد كان أي زائر ينشئ حسابات بلا نهاية */
+Route::post('/auth/register', [AuthController::class, 'register'])
+    ->middleware('throttle:5,1')
+    ->name('auth.register');
 /* الدخول محدود: خمس محاولات في الدقيقة لكل (إيميل + IP) عبر محدد login في AppServiceProvider */
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:login')

@@ -9,6 +9,8 @@ class ProxyPerformerController extends Controller
 {
     public function index(Request $request)
     {
+        /* أسماء وأرقام المناديب لم تعد عامة */
+        $this->authorizeAdmin($request);
         $query = ProxyPerformer::latest();
         if ($request->boolean('active_only')) $query->where('active', true);
         if ($search = $request->string('search')->toString()) {
@@ -17,7 +19,7 @@ class ProxyPerformerController extends Controller
         return response()->json($query->paginate((int) $request->integer('per_page', 15)));
     }
 
-    public function show(ProxyPerformer $performer) { return response()->json($performer); }
+    public function show(Request $request, ProxyPerformer $performer) { $this->authorizeAdmin($request); return response()->json($performer); }
 
     public function store(Request $request)
     {
