@@ -75,7 +75,7 @@ fi
 sudo mkdir -p "$BACKUPS"
 
 # ---------- 1) dump ----------
-envval() { sudo grep -m1 "^$1=" "$LARAVEL_DIR/.env" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+envval() { (sudo grep -m1 "^$1=" "$LARAVEL_DIR/.env" 2>/dev/null || true) | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
 DB_CONN="$(envval DB_CONNECTION)"; DB_NAME="$(envval DB_DATABASE)"; DB_USER="$(envval DB_USERNAME)"
 DB_PASS="$(envval DB_PASSWORD)"; DB_HOST="$(envval DB_HOST)"; DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="$(envval DB_PORT)"; DB_PORT="${DB_PORT:-3306}"
@@ -104,7 +104,7 @@ echo "   dump: $DUMP ($(sudo stat -c %s "$DUMP") bytes)"
   echo "ENV_FILE='$LARAVEL_DIR/.env'"
   echo "DUMP='$DUMP'"
   cat <<'EOS'
-g() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+g() { (grep -m1 "^$1=" "$ENV_FILE" 2>/dev/null || true) | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
 H="$(g DB_HOST)"; H="${H:-127.0.0.1}"; P="$(g DB_PORT)"; P="${P:-3306}"
 echo "restoring $DUMP into $(g DB_DATABASE) on $H"
 MYSQL_PWD="$(g DB_PASSWORD)" mysql -h "$H" -P "$P" -u "$(g DB_USERNAME)" "$(g DB_DATABASE)" < "$DUMP"
@@ -126,7 +126,7 @@ if sudo -u www-data test -r "$MIGRATION_LIVE"; then echo "   readable by www-dat
 
 # ---------- 3) already migrated? ----------
 echo "== migration status for this file"
-STATUS_LINE="$(sudo -u www-data php artisan migrate:status 2>&1 | grep -E '2026_12_17_000001' || true)"
+STATUS_LINE="$( (sudo -u www-data php artisan migrate:status 2>&1 || true) | grep -E '2026_12_17_000001' || true)"
 echo "   ${STATUS_LINE:-（not listed — artisan may have failed, see below）}"
 SKIP=0
 case "$STATUS_LINE" in *Ran*) SKIP=1 ;; esac
@@ -162,9 +162,9 @@ fi
 # ---------- 5) caches + fpm ----------
 echo "== clearing caches"
 cd "$LARAVEL_DIR"
-sudo -u www-data php artisan route:clear 2>&1 | tail -1 || true
-sudo -u www-data php artisan config:clear 2>&1 | tail -1 || true
-sudo -u www-data php artisan optimize:clear 2>&1 | tail -2 || true
+(sudo -u www-data php artisan route:clear 2>&1 || true) | tail -1
+(sudo -u www-data php artisan config:clear 2>&1 || true) | tail -1
+(sudo -u www-data php artisan optimize:clear 2>&1 || true) | tail -2
 for svc in php8.4-fpm php8.3-fpm php8.2-fpm php8.1-fpm php8.0-fpm php-fpm; do
   if systemctl list-unit-files 2>/dev/null | grep -q "^$svc\.service"; then
     sudo systemctl reload "$svc" && echo "   reloaded $svc" || echo "   could not reload $svc"
@@ -178,7 +178,7 @@ sudo -u www-data php /tmp/dbcheck.php columns "$LARAVEL_DIR/.env" || true
 CODE="$(curl -s -o /tmp/prog.json -w '%{http_code}' http://127.0.0.1/api/programs || true)"
 echo "   GET /api/programs -> $CODE (must be 200)"
 [ "$CODE" = "200" ] || { echo "FAILED: /api/programs returned $CODE"; head -c 400 /tmp/prog.json; echo; exit 1; }
-ROWS="$(grep -o '"id":' /tmp/prog.json | wc -l | tr -d ' ')"
+ROWS="$(grep -o '"id":' /tmp/prog.json | wc -l | tr -d ' ' || true)"
 if [ "$ROWS" = "0" ]; then
   echo "   /api/programs returned no rows — the columns above are the proof."
 else

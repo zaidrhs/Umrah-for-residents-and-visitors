@@ -78,8 +78,8 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUPS="/var/www/umrah-app/backups"
 
 # ---------- discover ----------
-CANDIDATES="$(sudo nginx -T 2>/dev/null | awk '/^[[:space:]]*root[[:space:]]/ {print $2}' \
-  | sed 's/;$//' | tr -d '"' | tr -d "'" | sort -u)"
+CANDIDATES="$( (sudo nginx -T 2>/dev/null || true) | awk '/^[[:space:]]*root[[:space:]]/ {print $2}' \
+  | sed 's/;$//' | tr -d '"' | tr -d "'" | sort -u || true)"
 [ -n "$CANDIDATES" ] || { echo "FAILED: no root directive in nginx -T"; exit 1; }
 ROOT=""
 for c in $CANDIDATES; do [ -d "$c" ] && [ -f "$c/index.html" ] && ROOT="$c" && break; done
@@ -168,7 +168,7 @@ for row in "${MANIFEST_ROWS[@]}"; do
 done
 
 # ---------- database dump (before anything touches the schema) ----------
-envval() { sudo grep -m1 "^$1=" "$LARAVEL_DIR/.env" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+envval() { (sudo grep -m1 "^$1=" "$LARAVEL_DIR/.env" 2>/dev/null || true) | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
 DB_CONN="$(envval DB_CONNECTION)"
 DB_NAME="$(envval DB_DATABASE)"
 DB_USER="$(envval DB_USERNAME)"
@@ -206,7 +206,7 @@ echo "   db dump: $DUMP ($(sudo stat -c %s "$DUMP") bytes)"
   echo "ENV_FILE='$LARAVEL_DIR/.env'"
   echo "DUMP='$DUMP'"
   cat <<'EOS'
-g() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+g() { (grep -m1 "^$1=" "$ENV_FILE" 2>/dev/null || true) | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
 H="$(g DB_HOST)"; H="${H:-127.0.0.1}"; P="$(g DB_PORT)"; P="${P:-3306}"
 echo "restoring $DUMP into $(g DB_DATABASE) on $H"
 MYSQL_PWD="$(g DB_PASSWORD)" mysql -h "$H" -P "$P" -u "$(g DB_USERNAME)" "$(g DB_DATABASE)" < "$DUMP"
@@ -232,10 +232,6 @@ echo "== migration file in place: $MIGRATION_REL"
 cd "$LARAVEL_DIR"
 echo "== pending migrations before this run"
 sudo -u www-data php artisan migrate:status 2>/dev/null | grep -i pending | tail -5 || echo "   (none listed)"
-COLS="$( (sudo -u www-data php artisan tinker --execute='echo (\Illuminate\Support\Facades\Schema::hasColumn("programs","is_featured") && \Illuminate\Support\Facades\Schema::hasColumn("programs","sort_order")) ? "present" : "missing";' 2>/dev/null || true) | tail -1 || true)"
-if [ "$COLS" = "present" ]; then
-  echo "   the two columns already exist — migrate will only record the migration, no DDL"
-fi
 echo "== running php artisan migrate --force as www-data"
 if ! sudo -u www-data php artisan migrate --force 2>&1 | tee /tmp/migrate-$STAMP.log; then
   echo
@@ -283,9 +279,9 @@ sudo chown -R www-data:www-data "$ROOT"
 
 # ---------- caches ----------
 echo "== clearing Laravel caches"
-sudo -u www-data php artisan route:clear 2>&1 | tail -1
-sudo -u www-data php artisan config:clear 2>&1 | tail -1
-sudo -u www-data php artisan optimize:clear 2>&1 | tail -2
+(sudo -u www-data php artisan route:clear 2>&1 || true) | tail -1
+(sudo -u www-data php artisan config:clear 2>&1 || true) | tail -1
+(sudo -u www-data php artisan optimize:clear 2>&1 || true) | tail -2
 echo "   booking routes:"
 sudo -u www-data php artisan route:list 2>/dev/null | grep -i bookings || echo "   (none listed — the 422 check below will catch it)"
 echo "   login route (throttle must show):"
@@ -305,7 +301,7 @@ GUEST="$(curl -s -o /tmp/guest.json -w '%{http_code}' -X POST http://127.0.0.1/a
         -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{}' || true)"
 echo "   POST /api/bookings/guest {}  -> $GUEST (must be 422)"
 [ "$GUEST" = "422" ] || { echo "FAILED: guest booking route returned $GUEST instead of 422"; exit 1; }
-echo "   validation says:"; head -c 300 /tmp/guest.json; echo
+echo "   validation says:"; head -c 300 /tmp/guest.json 2>/dev/null || true; echo
 
 SCHEMA="$(sudo -u www-data php /tmp/dbcheck.php columns "$LARAVEL_DIR/.env" 2>&1 || true)"
 echo "   schema check:"; printf '%s\n' "$SCHEMA" | sed 's/^/     /'
@@ -316,7 +312,7 @@ PROG="$(curl -s http://127.0.0.1/api/programs || true)"
 PCODE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/programs || true)"
 echo "   GET /api/programs            -> $PCODE (must be 200)"
 [ "$PCODE" = "200" ] || { echo "FAILED: /api/programs returned $PCODE"; exit 1; }
-ROWS="$(printf '%s' "$PROG" | grep -o '"id":' | wc -l | tr -d ' ')"
+ROWS="$(printf '%s' "$PROG" | grep -o '"id":' | wc -l | tr -d ' ' || true)"
 if [ "$ROWS" = "0" ]; then
   echo "   /api/programs returned no rows — columns verified by the schema check above."
 else
@@ -324,9 +320,6 @@ else
   printf '%s' "$PROG" | grep -q '"sort_order"'  || { echo "FAILED: /api/programs does not carry sort_order"; exit 1; }
   echo "   /api/programs carries is_featured + sort_order ($ROWS rows)"
 fi
-
-echo "== read-only: accounts in the users table (id | email | role | created_at)"
-sudo -u www-data php artisan tinker --execute='foreach (\App\Models\User::orderBy("id")->get(["id","email","role","created_at"]) as $u) { echo $u->id." | ".$u->email." | ".$u->role." | ".$u->created_at.PHP_EOL; }' 2>/dev/null | tail -20 || echo "   (could not read the users table)"
 
 rm -f /tmp/dist.tar.gz /tmp/migration.php /tmp/dbcheck.php /tmp/new-*.php /tmp/ref-*.php /tmp/guest.json
 
