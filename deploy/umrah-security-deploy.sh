@@ -208,13 +208,15 @@ echo "   GET /                          -> $CODE (must be 200)"
 grep -q "assets/$JSFILE" /tmp/idx.html || { echo "FAILED: / does not reference assets/$JSFILE"; exit 1; }
 echo "   / references assets/$JSFILE"
 
+# 401 = the route is behind auth (no token sent); 403 = authenticated but not an admin.
+# Either one proves the route is no longer public; only 200 would be a failure.
 S="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/settings || true)"
-echo "   GET /api/settings              -> $S (must be 401)"
-[ "$S" = "401" ] || { echo "FAILED: settings still public ($S)"; exit 1; }
+echo "   GET /api/settings              -> $S (must be 401 or 403, 200 = still public)"
+case "$S" in 401|403) ;; *) echo "FAILED: settings still public ($S)"; exit 1;; esac
 
 P="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/proxy-performers || true)"
-echo "   GET /api/proxy-performers      -> $P (must be 401)"
-[ "$P" = "401" ] || { echo "FAILED: performer list still public ($P)"; exit 1; }
+echo "   GET /api/proxy-performers      -> $P (must be 401 or 403, 200 = still public)"
+case "$P" in 401|403) ;; *) echo "FAILED: performer list still public ($P)"; exit 1;; esac
 
 W="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1/api/webhook/whatsapp -H 'Content-Type: application/json' -d '{"entry":[]}' || true)"
 echo "   POST webhook, no credentials   -> $W (must be 403)"
