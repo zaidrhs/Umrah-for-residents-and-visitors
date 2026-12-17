@@ -32,3 +32,72 @@ a{color:inherit}
 .gold-scroll::-webkit-scrollbar-track{background:#12221d;border-radius:999px}
 .gold-scroll::-webkit-scrollbar-thumb{background:linear-gradient(#e7c35a,#9e833b);border-radius:999px;border:2px solid #12221d}
 .gold-scroll::-webkit-scrollbar-thumb:hover{background:#f0cf6b}
+
+/* ===== ألوان الصفحة المعتمدة — من توجيهات العميل، تُستخدم في صفحة الزائر ===== */
+:root {
+  /* ===== ألوان الصفحة المعتمدة — ثابتة لا تتغير، وتُستخدم بكل الصفحة بدون أي لون خارجها ===== */
+  --green: #084C35;          /* الأخضر الرئيسي: الترويسة والأزرار الرئيسية والعناوين */
+  --gold: #E7C35A;           /* الذهبي: الشارة والتمييز وخطوط الفصل */
+  --dark: #12221D;           /* الداكن: ذيل الصفحة والنصوص القوية */
+  --surface: #F7F5EF;        /* خلفية الصفحة */
+  --card: #FFFFFF;           /* خلفية البطاقات */
+  --text: #1F2937;           /* نص أساسي */
+  --muted: #6B7280;          /* نص ثانوي */
+  --line: #E5E0D3;           /* حدود */
+  --whatsapp: #25D366;       /* واتساب: زر كل عرض والزر العائم */
+  --success: #15803D;        /* نجاح وتأكيد الحجز */
+  --success-soft: #E7F4EB;   /* خلفية فاتحة من لون النجاح */
+  --danger: #DC2626;         /* تنبيه حقل ناقص إجباري */
+  --danger-soft: #FDECEC;    /* خلفية فاتحة من لون التنبيه */
+  --gold-soft: #FBF6E3;      /* خلفية فاتحة من الذهبي */
+  --amber: #B45309;          /* كهرماني زيارة المدينة (أيقونات التمييز) */
+  /* ألوان الأقسام الأربعة الثابتة + خلفية فاتحة من نفس اللون للعرض المختار */
+  --sec-hotels: #1E3A5F;     /* العمائر والفنادق — كحلي */
+  --sec-madinah: #B45309;    /* زيارة المدينة المنورة من مكة — كهرماني */
+  --sec-umrah: #0F766E;      /* العمرة من المدينة — أخضر مزرق */
+  --sec-proxy: #6D28D9;      /* العمرة بالإنابة — بنفسجي */
+  --sec-hotels-soft: #E9EEF4;
+  --sec-madinah-soft: #FBF1E2;
+  --sec-umrah-soft: #E2F2F0;
+  --sec-proxy-soft: #F1EAFB;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* منع التمرير الأفقي على كل مقاسات الجوال (320–430) — clip لا ينشئ حاوية تمرير فلا يكسر الترويسة اللاصقة */
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: "Segoe UI", Tahoma, "Noto Kufi Arabic", Arial, sans-serif;
+  background: var(--surface);
+  color: var(--text);
+  overflow-x: clip;
+}
+
+input, select, button {
+  font-family: inherit;
+}
+
+/* أرضية 16px لحقول الإدخال والقوائم حتى لا يكبّر آيفون الشاشة تلقائيًا عند التركيز */
+input, select, textarea {
+  font-size: max(16px, 1em);
+}
+
+button, a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+@keyframes fieldShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.field-shake {
+  animation: fieldShake 0.45s ease;
+}

@@ -26,6 +26,12 @@ Route::get('/proxy-performers/{performer}', [ProxyPerformerController::class, 's
 Route::get('/settings', [SiteSettingsController::class, 'index'])->name('settings.index');
 Route::get('/settings/{setting}', [SiteSettingsController::class, 'show'])->name('settings.show');
 
+// حجز الزائر بلا حساب: راوت عام، بتحقق وخنق، ولا يعيد أي بيانات ضيوف أخرى.
+// مسار منفصل عن POST /bookings المحمي لأن المسار نفسه لا يمكن أن يخدم الحالتين.
+Route::post('/bookings/guest', [BookingController::class, 'storeGuest'])
+    ->middleware('throttle:10,1')
+    ->name('bookings.guest');
+
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me'])->name('auth.me');
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');

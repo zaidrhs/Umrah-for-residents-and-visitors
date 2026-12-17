@@ -58,6 +58,51 @@ class BookingController extends Controller
         return response()->json($booking, 201);
     }
 
+    /**
+     * حجز الزائر بلا حساب — راوت عام.
+     * يقبل بيانات النموذج فقط، يتحقق منها بصرامة، ويُنشئ الحجز بحالة النظام الافتراضية.
+     * لا يعيد إلا معرّف الحجز وحالته وسعره النهائي: لا بيانات ضيوف أخرى بأي شكل.
+     */
+    public function storeGuest(Request $request)
+    {
+        $validated = $request->validate([
+            'guest_name' => 'required|string|min:2|max:120',
+            'guest_phone' => ['required', 'string', 'max:30', 'regex:/^\+[1-9][0-9]{7,14}$/'],
+            'service' => 'required|string|max:255',
+            'room_type' => 'required|string|max:50',
+            'nights' => 'required|integer|min:1|max:30',
+            'beds' => 'required|integer|min:1|max:50',
+            'base_price' => 'required|numeric|min:0|max:1000000',
+            'booking_date_greg' => 'nullable|date',
+            'booking_date_hijri' => 'nullable|string|max:120',
+            'details' => 'nullable|array|max:20',
+        ]);
+
+        $details = $validated['details'] ?? [];
+        if (!is_array($details) || !isset($details['nationality']) || trim((string) $details['nationality']) === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'details.nationality' => ['الجنسية مطلوبة.'],
+            ]);
+        }
+
+        $data = BookingService::create($validated);
+        $data['user_id'] = null;
+        $data['details'] = $details;
+
+        $booking = Booking::create($data);
+        $booking->stages()->create([
+            'stage' => 'حجز',
+            'actor' => 'ضيف',
+            'action' => 'تم إنشاء الحجز من صفحة الزائر',
+        ]);
+
+        return response()->json([
+            'id' => $booking->id,
+            'status' => $booking->status,
+            'final_price' => $booking->final_price,
+        ], 201);
+    }
+
     public function update(Request $request, Booking $booking)
     {
         $this->authorizeBooking($request, $booking);

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BedDouble, Building2, CalendarDays, CheckCircle2, ClipboardCopy, Clock3, CreditCard, Database, HeartHandshake, Hotel, LayoutDashboard, MapPin, MoonStar, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, Sparkles, Star, Trash2, User, Users } from "lucide-react";
 import { apiRequest as realApiRequest } from "./api";
+import GuestPage from "./GuestPage";
 
 type Lang = "ar" | "en" | "ur" | "id" | "fr";
 type ServiceKey = "hotels" | "madinah" | "umrah" | "proxy";
@@ -216,6 +217,8 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  /* الزائر غير المسجّل يرى الصفحة الجديدة؛ زر «لوحة الإدارة» يفتح شاشة الدخول القديمة كما هي */
+  const [legacyView, setLegacyView] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authMsg, setAuthMsg] = useState("");
   const [proxySaved, setProxySaved] = useState<any[]>([]);
@@ -1872,6 +1875,12 @@ export default function App() {
     ...saved.filter((r: any) => r.value?.delegateRating?.status === "submitted").map((r: any) => ({ kind: "booking", id: r.id, targetName: r.value.delegateRating.targetName || r.value?.delegateName || "", targetRole: r.value.delegateRating.targetRole || "مندوب البرنامج", stars: Number(r.value.delegateRating.stars || 0), note: String(r.value.delegateRating.note || ""), at: r.value.delegateRating.submittedAt || "", guest: r.value?.firstName || "", service: r.value?.service || "", offer: r.value?.offerTitle || "" })),
     ...proxySaved.filter((r: any) => r.value?.delegateRating?.status === "submitted").map((r: any) => ({ kind: "proxy", id: r.id, targetName: r.value.delegateRating.targetName || r.value?.performer || "", targetRole: "منفذ العمرة", stars: Number(r.value.delegateRating.stars || 0), note: String(r.value.delegateRating.note || ""), at: r.value.delegateRating.submittedAt || "", guest: r.value?.proxyName || "", service: "عمرة بالإنابة", offer: `عن ${r.value?.deceased || ""}` })),
   ].sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
+
+  /* الصفحة العامة الجديدة للزائر. لا شيء من الإدارة تغيّر: نفس المكوّن ونفس الشاشات
+     تُعرض كما هي بمجرد وجود جلسة أو اختيار الدخول من زر لوحة الإدارة. */
+  if (!authUser && !legacyView) {
+    return <GuestPage onAdminEntry={() => setLegacyView(true)} />;
+  }
 
   return (
     <div dir="rtl" lang="ar" data-safe-area-inset-root style={{ boxSizing: "border-box", paddingTop: "var(--safe-area-inset-top)", minHeight: "100vh", background: "var(--bg-page)" }} className="overflow-x-clip pb-28">
