@@ -187,10 +187,15 @@ command -v mysqldump >/dev/null 2>&1 || { echo "STOP: mysqldump is not installed
 echo "== database dump before the migration"
 DUMP_TMP="/tmp/db-$STAMP.sql"
 dump_db() {  # $1 = sudo to run the client as root, empty to run as the login user
-  $1 env MYSQL_PWD="$DB_PASS" mysqldump --single-transaction --quick --skip-lock-tables \
+  $1 env MYSQL_PWD="$DB_PASS" mysqldump --single-transaction --quick --skip-lock-tables --no-tablespaces \
     -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" > "$DUMP_TMP"
 }
-dump_db "" || dump_db sudo || { echo "STOP: mysqldump failed — nothing was migrated or replaced."; exit 1; }
+if ! dump_db "" ; then
+  echo "   (retrying the dump as root — the login user may lack table grants)"
+  dump_db sudo || { echo "STOP: mysqldump failed — nothing was migrated or replaced."; exit 1; }
+fi
+DUMP_SIZE="$(stat -c %s "$DUMP_TMP" 2>/dev/null || echo 0)"
+[ "$DUMP_SIZE" -gt 1000 ] || { echo "STOP: the dump is only $DUMP_SIZE bytes — refusing to migrate. Nothing changed."; exit 1; }
 sudo mv "$DUMP_TMP" "$DUMP"
 sudo chmod 600 "$DUMP"
 echo "   db dump: $DUMP ($(sudo stat -c %s "$DUMP") bytes)"
@@ -206,7 +211,9 @@ echo "restoring $DUMP into $(g DB_DATABASE) on $H"
 MYSQL_PWD="$(g DB_PASSWORD)" mysql -h "$H" -P "$P" -u "$(g DB_USERNAME)" "$(g DB_DATABASE)" < "$DUMP"
 echo "database restored"
 EOS
-} > "$RESTORE"
+} > "/tmp/restore-db-$STAMP.sh"
+sudo mv "/tmp/restore-db-$STAMP.sh" "$RESTORE"
+sudo chown root:root "$RESTORE"
 sudo chmod 700 "$RESTORE"
 echo "   RESTORE THE DATABASE:  sudo bash $RESTORE"
 
@@ -224,6 +231,10 @@ echo "== migration file in place: $MIGRATION_REL"
 cd "$LARAVEL_DIR"
 echo "== pending migrations before this run"
 sudo -u www-data php artisan migrate:status 2>/dev/null | grep -i pending | tail -5 || echo "   (none listed)"
+COLS="$(sudo -u www-data php artisan tinker --execute='echo (\Illuminate\Support\Facades\Schema::hasColumn("programs","is_featured") && \Illuminate\Support\Facades\Schema::hasColumn("programs","sort_order")) ? "present" : "missing";' 2>/dev/null | tail -1)"
+if [ "$COLS" = "present" ]; then
+  echo "   the two columns already exist — migrate will only record the migration, no DDL"
+fi
 echo "== running php artisan migrate --force as www-data"
 if ! sudo -u www-data php artisan migrate --force 2>&1 | tee /tmp/migrate-$STAMP.log; then
   echo
@@ -254,6 +265,14 @@ install_php() {  # live, incoming, label
 for row in "${MANIFEST_ROWS[@]}"; do
   rel="${row%%|*}"; slug="${row##*|}"
   install_php "$LARAVEL_DIR/$rel" "/tmp/new-$slug" "$rel"
+done
+
+# ---------- reload the PHP workers so opcache picks up the new files ----------
+for svc in php8.4-fpm php8.3-fpm php8.2-fpm php8.1-fpm php8.0-fpm php-fpm; do
+  if systemctl list-unit-files 2>/dev/null | grep -q "^$svc\.service"; then
+    sudo systemctl reload "$svc" && echo "   reloaded $svc (opcache cleared)" || echo "   could not reload $svc"
+    break
+  fi
 done
 
 # ---------- dist ----------
