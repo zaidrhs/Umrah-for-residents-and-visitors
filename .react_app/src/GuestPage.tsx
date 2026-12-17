@@ -2417,7 +2417,7 @@ export default function GuestPage() {
     setSending(true);
     try {
       /* الحجز يُسجَّل عبر راوت الزوار العام في الـ API: بلا حساب، مع تحقق وخنق على الخادم */
-      const created = await bookingApi.create({
+      const created = await bookingApi.createGuest({
         guest_name: value.firstName,
         guest_phone: value.whatsapp,
         service: `${value.section} — ${value.offerTitle}`,

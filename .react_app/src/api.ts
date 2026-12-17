@@ -60,6 +60,8 @@ export const bookingApi = {
   list: () => apiRequest<any[]>('/bookings'),
   get: (id: number | string) => apiRequest<any>(`/bookings/${id}`),
   create: (body: unknown) => apiRequest<any>('/bookings', { method: 'POST', body }),
+  /* راوت الزوار العام: بلا حساب، بتحقق وخنق على الخادم (POST /api/bookings/guest) */
+  createGuest: (body: unknown) => apiRequest<any>('/bookings/guest', { method: 'POST', body }),
   update: (id: number | string, body: unknown) => apiRequest<any>(`/bookings/${id}`, { method: 'PATCH', body }),
   cancel: (id: number | string, reason?: string) => apiRequest<any>(`/bookings/${id}/cancel`, { method: 'POST', body: { reason } }),
 };
