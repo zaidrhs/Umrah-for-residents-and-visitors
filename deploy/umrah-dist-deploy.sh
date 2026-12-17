@@ -16,6 +16,12 @@
 #  3. the site opens in Arabic when the visitor has no stored language choice;
 #     an explicit choice is remembered and still wins.
 #
+# No bundle filename is hardcoded anywhere: the JS name is read out of the
+# archive and then out of the served index.html, and the two must agree.
+# No `command | grep -q` anywhere either: under `set -o pipefail` the writer
+# can die of SIGPIPE after grep -q finds its match, which turns a pass into a
+# FAILED. Every listing is written to a file and grepped from there.
+#
 # Server order: discover root -> backup dist -> unpack -> chown -> checks
 # Any stop leaves the rollback line on screen.
 #
@@ -27,11 +33,10 @@ set -euo pipefail
 HOST="${HOST:-ubuntu@13.60.63.53}"
 WORK_DIR="${WORK_DIR:-$HOME/umrah-infrastructure}"
 KEY="${KEY:-$WORK_DIR/umrah-server-key.pem}"
-PIN="${PIN:-026007e}"   # artifact commit; override if you re-cut the build
+PIN="${PIN:-026007e}"            # artifact commit; override if you re-cut the build
 REPO_SLUG="zaidrhs/Umrah-for-residents-and-visitors"
 DRY="${DRY:-0}"
 RAW="https://raw.githubusercontent.com/${REPO_SLUG}/${PIN}"
-ASSET="index-C60FqKJ0.js"        # the bundle this build produced
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -49,9 +54,25 @@ fetch() {  # url, local name
 
 echo "== downloading"
 fetch "$RAW/deploy/artifacts/dist.tar.gz" dist.tar.gz
-tar -tzf "$TMP/dist.tar.gz" >/dev/null || { echo "FAILED: dist.tar.gz is not a valid archive"; exit 1; }
-tar -tzf "$TMP/dist.tar.gz" | grep -qx "./assets/$ASSET" || { echo "FAILED: the archive does not contain assets/$ASSET"; exit 1; }
-echo "   archive verified locally: carries assets/$ASSET"
+echo "   sha256: $(sha256sum "$TMP/dist.tar.gz" | cut -d' ' -f1)"
+
+echo "== verifying the archive locally"
+tar -tzf "$TMP/dist.tar.gz" > "$TMP/list.txt" 2>/dev/null || { echo "FAILED: dist.tar.gz is not a valid archive"; exit 1; }
+JSFILE="$(grep -o 'assets/[^/]*\.js' "$TMP/list.txt" | head -1 | sed 's#assets/##' || true)"
+[ -n "$JSFILE" ] || { echo "FAILED: the archive carries no assets/*.js bundle. It contains:"; cat "$TMP/list.txt"; exit 1; }
+echo "   bundle in the archive: assets/$JSFILE"
+
+mkdir -p "$TMP/www"
+tar -xzf "$TMP/dist.tar.gz" -C "$TMP/www" || { echo "FAILED: could not extract dist.tar.gz"; exit 1; }
+[ -f "$TMP/www/index.html" ] || { echo "FAILED: the archive has no index.html"; exit 1; }
+grep -q "assets/$JSFILE" "$TMP/www/index.html" || { echo "FAILED: the archive's index.html does not reference assets/$JSFILE"; exit 1; }
+
+for marker in "bookings/guest" "umrah_guest_lang"; do
+  n="$(grep -c "$marker" "$TMP/www/assets/$JSFILE" || true)"; n="${n:-0}"
+  echo "   $marker in assets/$JSFILE: $n"
+  [ "$n" -ge 1 ] || { echo "FAILED: the bundle does not carry $marker — this artifact is not the fixed build"; exit 1; }
+done
+echo "   archive verified locally: index.html points at the bundle and the bundle carries both fixes"
 
 echo "== copying to the server"
 scp -q -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" \
@@ -59,7 +80,7 @@ scp -q -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" \
   || { echo "FAILED: could not copy to the server"; exit 1; }
 
 ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" "$HOST" \
-  "DRY='$DRY' ASSET='$ASSET' bash -s" <<'REMOTE'
+  "DRY='$DRY' EXPECT_JS='$JSFILE' bash -s" <<'REMOTE'
 set -euo pipefail
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUPS="/var/www/umrah-app/backups"
@@ -81,10 +102,11 @@ if [ "${DRY:-0}" = "1" ]; then
   backup:  sudo tar -czf $BACKUPS/dist-$STAMP.tar.gz -C $ROOT .
   dist:    sudo tar -xzf /tmp/dist.tar.gz -C $ROOT
            sudo chown -R www-data:www-data $ROOT
-  checks:  GET /                    -> 200 and references assets/$ASSET
-           GET /assets/$ASSET       -> 200 and carries /bookings/guest
-           GET /api/bookings        -> 401 (still gated)
-           POST /api/bookings/guest -> 422 on an empty body (route alive)
+  checks:  GET /                     -> 200
+           the served index.html references assets/$EXPECT_JS (read from the page, not assumed)
+           GET /assets/$EXPECT_JS    -> 200 and carries /bookings/guest and umrah_guest_lang
+           GET /api/bookings         -> 401 (still gated)
+           POST /api/bookings/guest  -> 422 on an empty body (route alive)
   rollback: sudo tar -xzf $BACKUPS/dist-$STAMP.tar.gz -C $ROOT
 PLAN
   exit 0
@@ -109,26 +131,24 @@ CODE="$(curl -s -o /tmp/idx.html -w '%{http_code}' http://127.0.0.1/ || true)"
 echo "   GET /                        -> $CODE (must be 200)"
 [ "$CODE" = "200" ] || { echo "FAILED: / returned $CODE"; exit 1; }
 
-if ! grep -q "assets/$ASSET" /tmp/idx.html; then
-  echo "FAILED: / does not reference assets/$ASSET — the old build is still being served."
+SERVED_JS="$(grep -o 'assets/[^"]*\.js' /tmp/idx.html | head -1 | sed 's#assets/##' || true)"
+[ -n "$SERVED_JS" ] || { echo "FAILED: the served index.html references no bundle"; exit 1; }
+echo "   / serves assets/$SERVED_JS"
+if [ "$SERVED_JS" != "$EXPECT_JS" ]; then
+  echo "FAILED: / serves assets/$SERVED_JS but the archive carried assets/$EXPECT_JS — the swap did not take."
   echo "        Rollback: sudo tar -xzf '$BACKUPS/dist-$STAMP.tar.gz' -C '$ROOT'"
   exit 1
 fi
-echo "   / references assets/$ASSET"
 
-ACODE="$(curl -s -o /tmp/bundle.js -w '%{http_code}' "http://127.0.0.1/assets/$ASSET" || true)"
-echo "   GET /assets/$ASSET -> $ACODE (must be 200)"
+ACODE="$(curl -s -o /tmp/bundle.js -w '%{http_code}' "http://127.0.0.1/assets/$SERVED_JS" || true)"
+echo "   GET /assets/$SERVED_JS -> $ACODE (must be 200)"
 [ "$ACODE" = "200" ] || { echo "FAILED: the new bundle is not being served"; exit 1; }
 
-HITS="$(grep -c 'bookings/guest' /tmp/bundle.js || true)"
-HITS="${HITS:-0}"
-echo "   served bundle carries /bookings/guest: $HITS occurrence(s)"
-[ "$HITS" -ge 1 ] || { echo "FAILED: the served bundle does not call /bookings/guest"; exit 1; }
-
-LANGHITS="$(grep -c 'umrah_guest_lang' /tmp/bundle.js || true)"
-LANGHITS="${LANGHITS:-0}"
-echo "   served bundle carries the language default: $LANGHITS occurrence(s)"
-[ "$LANGHITS" -ge 1 ] || { echo "FAILED: the served bundle is not the one with the language fix"; exit 1; }
+for marker in "bookings/guest" "umrah_guest_lang"; do
+  n="$(grep -c "$marker" /tmp/bundle.js || true)"; n="${n:-0}"
+  echo "   served bundle carries $marker: $n"
+  [ "$n" -ge 1 ] || { echo "FAILED: the served bundle does not carry $marker"; exit 1; }
+done
 
 GATE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/bookings || true)"
 echo "   GET /api/bookings (no token) -> $GATE (must be 401)"
@@ -142,7 +162,7 @@ echo "   POST /api/bookings/guest {}  -> $GUEST (must be 422)"
 rm -f /tmp/dist.tar.gz /tmp/idx.html /tmp/bundle.js /tmp/guest.json
 
 echo
-echo "SUCCESS: the guest-booking fix is live."
+echo "SUCCESS: the fixed build is live (assets/$SERVED_JS)."
 echo "Rollback:"
 echo "  sudo tar -xzf '$BACKUPS/dist-$STAMP.tar.gz' -C '$ROOT'"
 echo "  sudo chown -R www-data:www-data '$ROOT'"
