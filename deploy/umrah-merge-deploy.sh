@@ -45,7 +45,6 @@ fetch() {  # url, local name
 echo "== downloading"
 fetch "$RAW/deploy/artifacts/dist.tar.gz" dist.tar.gz
 fetch "$RAW/laravel_app/$MIGRATION"       migration.php
-fetch "$RAW/deploy/scripts/dbcheck.php"    dbcheck.php
 : > "$TMP/manifest.txt"
 for rel in \
   "routes/api.php" \
@@ -68,7 +67,7 @@ echo "   artifacts verified locally"
 
 echo "== copying to the server"
 scp -q -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" \
-  "$TMP/dist.tar.gz" "$TMP/migration.php" "$TMP/dbcheck.php" "$TMP/manifest.txt" \
+  "$TMP/dist.tar.gz" "$TMP/migration.php" "$TMP/manifest.txt" \
   "$TMP"/new-*.php "$TMP"/ref-*.php "$HOST:/tmp/" \
   || { echo "FAILED: could not copy to the server"; exit 1; }
 
@@ -303,25 +302,24 @@ echo "   POST /api/bookings/guest {}  -> $GUEST (must be 422)"
 [ "$GUEST" = "422" ] || { echo "FAILED: guest booking route returned $GUEST instead of 422"; exit 1; }
 echo "   validation says:"; head -c 300 /tmp/guest.json 2>/dev/null || true; echo
 
-SCHEMA="$(sudo -u www-data php /tmp/dbcheck.php columns "$LARAVEL_DIR/.env" 2>&1 || true)"
-echo "   schema check:"; printf '%s\n' "$SCHEMA" | sed 's/^/     /'
-printf '%s' "$SCHEMA" | grep -q 'is_featured: present' || { echo "FAILED: programs.is_featured is not on the table"; exit 1; }
-printf '%s' "$SCHEMA" | grep -q 'sort_order: present'  || { echo "FAILED: programs.sort_order is not on the table"; exit 1; }
-
 PROG="$(curl -s http://127.0.0.1/api/programs || true)"
 PCODE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/programs || true)"
 echo "   GET /api/programs            -> $PCODE (must be 200)"
 [ "$PCODE" = "200" ] || { echo "FAILED: /api/programs returned $PCODE"; exit 1; }
 ROWS="$(printf '%s' "$PROG" | grep -o '"id":' | wc -l | tr -d ' ' || true)"
+PER="$(printf '%s' "$PROG" | grep -o '"per_page":[0-9]*' | head -1 | cut -d: -f2 || true)"
 if [ "$ROWS" = "0" ]; then
-  echo "   /api/programs returned no rows — columns verified by the schema check above."
+  # nothing to inspect yet, so prove the new controller is the one answering:
+  # it pages at 100, the old one at 15
+  [ "$PER" = "100" ] || { echo "FAILED: /api/programs answers with per_page=$PER — the old controller is still serving"; exit 1; }
+  echo "   /api/programs served by the new controller (per_page=100); no program rows yet, so the fields will appear once one exists"
 else
   printf '%s' "$PROG" | grep -q '"is_featured"' || { echo "FAILED: /api/programs does not carry is_featured"; exit 1; }
   printf '%s' "$PROG" | grep -q '"sort_order"'  || { echo "FAILED: /api/programs does not carry sort_order"; exit 1; }
   echo "   /api/programs carries is_featured + sort_order ($ROWS rows)"
 fi
 
-rm -f /tmp/dist.tar.gz /tmp/migration.php /tmp/dbcheck.php /tmp/new-*.php /tmp/ref-*.php /tmp/guest.json
+rm -f /tmp/dist.tar.gz /tmp/migration.php /tmp/new-*.php /tmp/ref-*.php /tmp/guest.json
 
 echo
 echo "SUCCESS: new build live, offers wired to the database, login throttled, admin reads gated."

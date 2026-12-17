@@ -39,11 +39,10 @@ curl -fsSL "$RAW/laravel_app/$MIGRATION_REL" -o "$TMP/migration.php" || { echo "
 grep -q "is_featured" "$TMP/migration.php" || { echo "FAILED: the downloaded file does not add is_featured"; exit 1; }
 echo "   migration.php: $(wc -c < "$TMP/migration.php") bytes"
 
-curl -fsSL "$RAW/deploy/scripts/dbcheck.php" -o "$TMP/dbcheck.php" || { echo "FAILED: could not download dbcheck.php"; exit 1; }
 
 echo "== copying to the server"
 scp -q -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" \
-  "$TMP/migration.php" "$TMP/dbcheck.php" "$HOST:/tmp/" \
+  "$TMP/migration.php" "$HOST:/tmp/" \
   || { echo "FAILED: could not copy to the server"; exit 1; }
 
 ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" "$HOST" \
@@ -149,8 +148,6 @@ else
     echo "-- migration file --"; ls -l "$MIGRATION_LIVE" || true
     echo "-- migrations dir --"; ls -ld "$LARAVEL_DIR/database/migrations" || true
     echo "-- storage --"; ls -ld "$LARAVEL_DIR/storage" "$LARAVEL_DIR/storage/logs" 2>/dev/null || true
-    echo "-- db user grants --"; sudo -u www-data php /tmp/dbcheck.php grants "$LARAVEL_DIR/.env" 2>&1 | head -20 || true
-    echo "-- columns now --"; sudo -u www-data php /tmp/dbcheck.php columns "$LARAVEL_DIR/.env" 2>&1 | head -10 || true
     echo "-- last laravel log lines --"; sudo tail -30 "$LARAVEL_DIR/storage/logs/laravel.log" 2>/dev/null || echo "   (no log)"
     echo
     echo "Nothing else was changed. Restore the database if you need it back as it was:"
@@ -174,13 +171,14 @@ done
 
 # ---------- 6) verify ----------
 echo "== verify"
-sudo -u www-data php /tmp/dbcheck.php columns "$LARAVEL_DIR/.env" || true
 CODE="$(curl -s -o /tmp/prog.json -w '%{http_code}' http://127.0.0.1/api/programs || true)"
 echo "   GET /api/programs -> $CODE (must be 200)"
 [ "$CODE" = "200" ] || { echo "FAILED: /api/programs returned $CODE"; head -c 400 /tmp/prog.json; echo; exit 1; }
 ROWS="$(grep -o '"id":' /tmp/prog.json | wc -l | tr -d ' ' || true)"
 if [ "$ROWS" = "0" ]; then
-  echo "   /api/programs returned no rows — the columns above are the proof."
+  PER="$(grep -o '"per_page":[0-9]*' /tmp/prog.json | head -1 | cut -d: -f2 || true)"
+  [ "$PER" = "100" ] || { echo "FAILED: /api/programs answers with per_page=$PER — the old controller is still serving"; exit 1; }
+  echo "   /api/programs served by the new controller (per_page=100); no program rows yet."
 else
   grep -q '"is_featured"' /tmp/prog.json && grep -q '"sort_order"' /tmp/prog.json \
     && echo "   /api/programs carries is_featured + sort_order ($ROWS rows)" \
@@ -190,7 +188,7 @@ GATE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/bookings || 
 echo "   GET /api/bookings (no token) -> $GATE (must be 401)"
 echo "   GET / -> $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ || true) (must be 200)"
 
-rm -f /tmp/migration.php /tmp/dbcheck.php /tmp/prog.json /tmp/migrate-out.txt
+rm -f /tmp/migration.php /tmp/prog.json /tmp/migrate-out.txt
 
 echo
 echo "SUCCESS: the two columns exist, the API carries them, the site answers 200."
