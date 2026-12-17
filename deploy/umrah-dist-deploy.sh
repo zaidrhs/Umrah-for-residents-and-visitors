@@ -15,6 +15,11 @@
 #     in the calendar chips and in the saved booking_date_hijri.
 #  3. the site opens in Arabic when the visitor has no stored language choice;
 #     an explicit choice is remembered and still wins.
+#  4. offers come from the database: a program row linked by details.offer_id
+#     keeps its catalogue offer's translated text and takes price, is_featured
+#     and sort_order from the row; the dashboard shows and toggles those two
+#     fields now (it used to drop them). The catalogue is seeded: 15 per section,
+#     5 featured per section.
 #
 # No bundle filename is hardcoded anywhere: the JS name is read out of the
 # archive and then out of the served index.html, and the two must agree.
@@ -33,7 +38,7 @@ set -euo pipefail
 HOST="${HOST:-ubuntu@13.60.63.53}"
 WORK_DIR="${WORK_DIR:-$HOME/umrah-infrastructure}"
 KEY="${KEY:-$WORK_DIR/umrah-server-key.pem}"
-PIN="${PIN:-026007e}"            # artifact commit; override if you re-cut the build
+PIN="${PIN:-d42d4e3}"            # artifact commit; override if you re-cut the build
 REPO_SLUG="zaidrhs/Umrah-for-residents-and-visitors"
 DRY="${DRY:-0}"
 RAW="https://raw.githubusercontent.com/${REPO_SLUG}/${PIN}"
@@ -67,7 +72,7 @@ tar -xzf "$TMP/dist.tar.gz" -C "$TMP/www" || { echo "FAILED: could not extract d
 [ -f "$TMP/www/index.html" ] || { echo "FAILED: the archive has no index.html"; exit 1; }
 grep -q "assets/$JSFILE" "$TMP/www/index.html" || { echo "FAILED: the archive's index.html does not reference assets/$JSFILE"; exit 1; }
 
-for marker in "bookings/guest" "umrah_guest_lang"; do
+for marker in "bookings/guest" "umrah_guest_lang" "offer_id"; do
   n="$(grep -c "$marker" "$TMP/www/assets/$JSFILE" || true)"; n="${n:-0}"
   echo "   $marker in assets/$JSFILE: $n"
   [ "$n" -ge 1 ] || { echo "FAILED: the bundle does not carry $marker — this artifact is not the fixed build"; exit 1; }
@@ -144,7 +149,7 @@ ACODE="$(curl -s -o /tmp/bundle.js -w '%{http_code}' "http://127.0.0.1/assets/$S
 echo "   GET /assets/$SERVED_JS -> $ACODE (must be 200)"
 [ "$ACODE" = "200" ] || { echo "FAILED: the new bundle is not being served"; exit 1; }
 
-for marker in "bookings/guest" "umrah_guest_lang"; do
+for marker in "bookings/guest" "umrah_guest_lang" "offer_id"; do
   n="$(grep -c "$marker" /tmp/bundle.js || true)"; n="${n:-0}"
   echo "   served bundle carries $marker: $n"
   [ "$n" -ge 1 ] || { echo "FAILED: the served bundle does not carry $marker"; exit 1; }
