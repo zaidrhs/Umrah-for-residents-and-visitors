@@ -13,6 +13,8 @@ import {
 type Lang = "ar" | "ur" | "en" | "fr" | "id" | "bn" | "tr" | "fa" | "sw";
 type SectionId = "hotels" | "madinah" | "umrah" | "proxy";
 
+const LANG_KEY = "umrah_guest_lang";
+
 const LANGS: { code: Lang; name: string; dir: "rtl" | "ltr"; locale: string }[] = [
   { code: "ar", name: "العربية", dir: "rtl", locale: "ar-SA" },
   { code: "ur", name: "اردو", dir: "rtl", locale: "ur-PK" },
@@ -26,12 +28,12 @@ const LANGS: { code: Lang; name: string; dir: "rtl" | "ltr"; locale: string }[] 
 ];
 
 function detectLang(): Lang {
+  /* اللغة الافتراضية عربية، واختيار الزائر الصريح يُحفظ ويُستعاد كما هو */
   try {
-    const nav = (navigator.language || "ar").toLowerCase().split("-")[0];
-    return LANGS.some((l) => l.code === nav) ? (nav as Lang) : "ar";
-  } catch {
-    return "ar";
-  }
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved && LANGS.some((l) => l.code === saved)) return saved as Lang;
+  } catch { /* التخزين غير متاح (تصفح خاص مثلًا) — نكمل بالعربية */ }
+  return "ar";
 }
 
 /* ---------- قاموس الترجمة ---------- */
@@ -1940,6 +1942,10 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 function makeFormatters(locale: string, lang: Lang) {
   const hijriSuffix = lang === "ar" || lang === "fa" ? "هـ" : lang === "ur" ? "ھ" : "AH";
+  /* Intl يضيف علامة العصر بنفسه (هـ / AH / ہجری / H / যুগ …)، فتُزال قبل إضافة
+     لاحقة التصميم مرة واحدة، ولا يتكرر «هـ هـ» في التقويم ولا في المحفوظ. */
+  const stripEra = (s: string) =>
+    s.replace(/^(Hicri|HİCRİ|Hijri)\s+/i, "").replace(/[^\d\u06F0-\u06F9]+$/u, "").trim();
   const gregFmt = new Intl.DateTimeFormat(`${locale}-u-ca-gregory-nu-latn`, {
     weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
   });
@@ -1952,7 +1958,7 @@ function makeFormatters(locale: string, lang: Lang) {
   return {
     greg: (d: Date) => gregFmt.format(d),
     gregShort: (d: Date) => gregShort.format(d),
-    hijri: (d: Date) => `${hijriFmt.format(d)} ${hijriSuffix}`,
+    hijri: (d: Date) => `${stripEra(hijriFmt.format(d))} ${hijriSuffix}`,
   };
 }
 
@@ -2284,6 +2290,7 @@ export default function GuestPage() {
 
   function setLang(next: Lang) {
     setLangState(next);
+    try { localStorage.setItem(LANG_KEY, next); } catch { /* التخزين غير متاح */ }
     setErrors([]);
     setPhoneError("");
     setDone("");
