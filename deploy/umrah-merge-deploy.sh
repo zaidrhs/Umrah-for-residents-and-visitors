@@ -83,7 +83,9 @@ if [ "$DRY" = "1" ]; then
 == DRY RUN — nothing was changed. It would run:
 
   backup:   tar -czf $BACKUPS_HINT/dist-$STAMP.tar.gz -C $ROOT .
+  git:      sudo git config --global --add safe.directory $REPO_ROOT   (root only, exact path)
   pull:     cd $REPO_ROOT && git fetch --all --prune && git checkout $BRANCH && git pull --ff-only origin $BRANCH
+  guard:    stop if git status --porcelain --untracked-files=no is not empty
   build:    cd $REACT_DIR && npm ci && npm run build     (build script: $(sed -n 's/.*"build": *"\([^"]*\)".*/\1/p' "$REACT_DIR/package.json" | head -1))
   caches:   ${LARAVEL_DIR:-<no artisan found>} — php artisan route:clear / config:clear / optimize:clear as www-data
   swap:     cp $REACT_DIR/dist/* -> $ROOT   (skipped if they are the same directory), chown www-data
@@ -104,11 +106,34 @@ echo "   ROLLBACK ANY TIME: sudo tar -xzf '$BACKUPS_HINT/dist-$STAMP.tar.gz' -C 
 # ---------- 4. pull ----------
 if [ -d "$REPO_ROOT/.git" ]; then
   echo "== pulling $BRANCH in $REPO_ROOT"
+
+  # git run under sudo sees the repo as foreign-owned. Allow exactly this path, for root only.
+  sudo git config --global --add safe.directory "$REPO_ROOT"
+  if [ -d "$REACT_DIR/.git" ] && [ "$REACT_DIR" != "$REPO_ROOT" ]; then
+    sudo git config --global --add safe.directory "$REACT_DIR"
+  fi
+  if ! sudo git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "FAILED: git still refuses to operate on $REPO_ROOT (dubious ownership?). Nothing was built or swapped."
+    echo "        Check: sudo git -C '$REPO_ROOT' rev-parse --is-inside-work-tree"
+    exit 1
+  fi
+  echo "   safe.directory set for: $REPO_ROOT"
+
   cd "$REPO_ROOT"
   sudo git fetch --all --prune
   sudo git checkout "$BRANCH"
   sudo git pull --ff-only origin "$BRANCH"
   echo "   HEAD: $(sudo git log --oneline -1)"
+
+  # Never build over his own edits. Tracked changes only: our build output is untracked.
+  DIRTY="$(sudo git status --porcelain --untracked-files=no || true)"
+  if [ -n "$DIRTY" ]; then
+    echo "FAILED: $REPO_ROOT has local modifications to tracked files — stopping before the build."
+    printf '%s\n' "$DIRTY" | head -20
+    echo "        Nothing was built or swapped. Commit, stash or discard those edits, then run again."
+    exit 1
+  fi
+  echo "   working tree clean (tracked files)"
 fi
 
 # ---------- 5. build with the project's own toolchain ----------
@@ -129,6 +154,12 @@ else
   sudo npm run build 2>&1 | tail -12
 fi
 [ -f "$BUILD_DIR/index.html" ] || { echo "FAILED: build produced no index.html — run the ROLLBACK line above"; exit 1; }
+
+# build artifacts were created by root; give them back so the next pull/build does not fail
+OWNER="$(stat -c '%U:%G' "$REPO_ROOT" 2>/dev/null || echo 'www-data:www-data')"
+echo "   returning build artifacts to $OWNER"
+sudo chown -R "$OWNER" "$REACT_DIR/node_modules" "$BUILD_DIR" 2>/dev/null || true
+[ -f "$REACT_DIR/.env.production" ] && sudo chown "$OWNER" "$REACT_DIR/.env.production" 2>/dev/null || true
 
 # ---------- 6. Laravel caches, only if artisan exists ----------
 if [ -n "$LARAVEL_DIR" ]; then
