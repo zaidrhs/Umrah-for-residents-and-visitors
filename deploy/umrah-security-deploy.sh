@@ -18,7 +18,7 @@ set -euo pipefail
 HOST="${HOST:-ubuntu@13.60.63.53}"
 WORK_DIR="${WORK_DIR:-$HOME/umrah-infrastructure}"
 KEY="${KEY:-$WORK_DIR/umrah-server-key.pem}"
-PIN="${PIN:-45f64b2}"
+PIN="${PIN:-2c6f00d}"
 REPO_SLUG="zaidrhs/Umrah-for-residents-and-visitors"
 DRY="${DRY:-0}"
 RAW="https://raw.githubusercontent.com/${REPO_SLUG}/${PIN}"
