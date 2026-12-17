@@ -21,8 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => 'Unauthenticated'], 401);
             }
         });
-        /* 404 بلا كشف أسماء الموديلات الداخلية */
-        $exceptions->render(function (\Illuminate\Database\Eloquent\ModelNotFoundException $exception, $request) {
+        /* 404 بلا كشف أسماء الموديلات الداخلية: لارافيل يحوّل ModelNotFound إلى
+           NotFoundHttpException قبل الرندر، فنلتقط الثانية ونتحقق من السابقة. */
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $exception, $request) {
             if ($request->is('api/*')) {
                 return response()->json(['message' => 'غير موجود'], 404);
             }
