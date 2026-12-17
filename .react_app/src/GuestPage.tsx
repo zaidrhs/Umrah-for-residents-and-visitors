@@ -1712,7 +1712,7 @@ type DbProgram = {
   details?: Record<string, unknown> | null;
 };
 
-const DB_SECTION: Record<string, SectionId> = { "فندق": "hotels", "زيارة": "madinah", "عمرة": "umrah" };
+const DB_SECTION: Record<string, SectionId> = { "فندق": "hotels", "زيارة": "madinah", "عمرة": "umrah", "إنابة": "proxy" };
 const SECTION_IDS: SectionId[] = ["hotels", "madinah", "umrah", "proxy"];
 
 function programToOffer(p: DbProgram): Offer | null {
@@ -1728,6 +1728,22 @@ function programToOffer(p: DbProgram): Offer | null {
   if (!(price > 0) || !name) return null;
   const nights = Math.max(1, Number(d.nightsDefault ?? 1) || 1);
   const desc = String(d.description ?? p.description ?? "").trim();
+  const featured = p.is_featured === true || Number(p.is_featured) === 1;
+  const sortOrder = Number(p.sort_order ?? 0) || 0;
+  /* صف مرتبط بعرض من الكتالوج (details.offer_id): يبقى نصه المترجم كما هو
+     (العنوان والمكان والغرفة والمزايا)، والقيمة والتمييز والترتيب من قاعدة البيانات.
+     بذلك تظهر العروض المزروعة مطابقة للكتالوج وتُدار من لوحة الإدارة. */
+  const linked = OFFERS.find((o) => o.id === String(d.offer_id ?? "").trim());
+  if (linked) {
+    const before = Number(d.priceBefore ?? 0) || 0;
+    return {
+      ...linked,
+      priceBefore: before > 0 ? before : Math.max(linked.priceBefore, price),
+      priceAfter: price,
+      featured,
+      sortOrder,
+    };
+  }
   const place = String(d.baseId ?? "").trim();
   return {
     id: `db-${p.id}`,
