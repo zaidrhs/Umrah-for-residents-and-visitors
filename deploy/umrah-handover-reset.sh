@@ -6,7 +6,9 @@
 # named by id or email in an allowlist below, and the dry run prints each one.
 #
 #   DRY=1 bash umrah-handover-reset.sh     -> prints every row it would touch, changes nothing
-#   bash umrah-handover-reset.sh           -> takes a verified mysqldump, then does it
+#   VERIFY=1 bash umrah-handover-reset.sh  -> takes the dump, proves it restores into a scratch
+#                                             database, prints the row counts, then stops
+#   bash umrah-handover-reset.sh           -> dump + restore proof, then does the reset
 #
 # Account passwords are NOT in this file and never were. It reads a credentials
 # file (email, name, role, bcrypt hash) from CREDS_FILE, default
@@ -25,6 +27,7 @@ HOST="${HOST:-ubuntu@13.60.63.53}"
 WORK_DIR="${WORK_DIR:-$HOME/umrah-infrastructure}"
 KEY="${KEY:-$WORK_DIR/umrah-server-key.pem}"
 DRY="${DRY:-0}"
+VERIFY="${VERIFY:-0}"
 CREDS_FILE="${CREDS_FILE:-/tmp/umrah-creds.json}"
 TEST_BOOKINGS="${TEST_BOOKINGS:-1,2,3,4}"
 TEST_USERS="${TEST_USERS:-qa-check@umrah.app}"
@@ -199,7 +202,7 @@ scp -q -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" \
 
 echo "== running on the server"
 ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i "$KEY" "$HOST" \
-  "DRY='$DRY' STAMP='$STAMP' BACKUPS='$BACKUPS' TEST_BOOKINGS='$TEST_BOOKINGS' TEST_USERS='$TEST_USERS' TEST_LOG_IDS='$TEST_LOG_IDS' bash -s" <<'REMOTE'
+  "DRY='$DRY' VERIFY='$VERIFY' STAMP='$STAMP' BACKUPS='$BACKUPS' TEST_BOOKINGS='$TEST_BOOKINGS' TEST_USERS='$TEST_USERS' TEST_LOG_IDS='$TEST_LOG_IDS' bash -s" <<'REMOTE'
 set -euo pipefail
 LARAVEL_DIR="$(find /var/www -maxdepth 4 -name artisan -not -path '*/vendor/*' 2>/dev/null | head -1 | xargs -r dirname || true)"
 [ -n "$LARAVEL_DIR" ] || { echo "FAILED: could not find laravel_app under /var/www"; exit 1; }
@@ -230,6 +233,40 @@ if [ "${DRY}" != "1" ]; then
   echo "   verified: $TABLES tables, $(sudo du -h "$DUMP" | cut -f1), root-only, outside the web tree"
   echo "   RESTORE IF NEEDED:"
   echo "     sudo mysql --defaults-extra-file=$CNF $DB_NAME < $DUMP"
+
+  SCRATCH="umrah_restore_check_$(echo "$STAMP" | tr -d '-')"
+  cat > /tmp/umrah-restore-proof.sh <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+CNF="$1"; DUMP="$2"; SCRATCH="$3"; LIVE="$4"
+if mysql -N -B -e "SELECT 1" >/dev/null 2>&1; then MYSQL="mysql"; else MYSQL="mysql --defaults-extra-file=$CNF"; fi
+$MYSQL -e "DROP DATABASE IF EXISTS \`$SCRATCH\`; CREATE DATABASE \`$SCRATCH\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+$MYSQL "$SCRATCH" < "$DUMP"
+rc=0
+for t in users bookings programs; do
+  a="$($MYSQL -N -B -e "SELECT COUNT(*) FROM \`$LIVE\`.\`$t\`")"
+  b="$($MYSQL -N -B -e "SELECT COUNT(*) FROM \`$SCRATCH\`.\`$t\`")"
+  echo "   $t: live=$a restored=$b"
+  [ "$a" = "$b" ] || { echo "   FAILED: $t counts differ"; rc=1; }
+done
+$MYSQL -e "DROP DATABASE IF EXISTS \`$SCRATCH\`;"
+[ "$rc" = "0" ] && echo "   restore proof PASSED - scratch database $SCRATCH dropped"
+exit "$rc"
+EOS
+  echo "== restore proof: importing the dump into a scratch database"
+  sudo bash /tmp/umrah-restore-proof.sh "$CNF" "$DUMP" "$SCRATCH" "$DB_NAME" \
+    || { echo "FAILED: the dump did not restore cleanly - stopping before any delete"; sudo rm -f /tmp/umrah-restore-proof.sh; exit 1; }
+  sudo rm -f /tmp/umrah-restore-proof.sh
+
+  if [ "${VERIFY:-0}" = "1" ]; then
+    echo "== VERIFY ONLY - dump and restore proof done, nothing was changed. The plan below is what a real run would do:"
+    sudo chmod 644 "/tmp/$CREDS"
+    sudo -u www-data env LARAVEL_DIR="$LARAVEL_DIR" DRY=1 CREDS_FILE="/tmp/$CREDS" \
+      TEST_BOOKINGS="$TEST_BOOKINGS" TEST_USERS="$TEST_USERS" TEST_LOG_IDS="$TEST_LOG_IDS" \
+      php /tmp/umrah-handover-reset.php
+    sudo rm -f /tmp/umrah-handover-reset.php "/tmp/$CREDS"
+    exit 0
+  fi
 fi
 
 sudo chmod 644 "/tmp/$CREDS"
