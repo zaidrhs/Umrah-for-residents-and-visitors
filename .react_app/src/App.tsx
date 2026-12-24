@@ -4,7 +4,7 @@ import { apiRequest as realApiRequest } from "./api";
 import GuestPage from "./GuestPage";
 import LoginScreen from "./LoginScreen";
 
-type Lang = "ar" | "en" | "ur" | "id" | "fr";
+type Lang = "ar" | "en" | "ur" | "id" | "fr" | "bn" | "tr" | "fa" | "sw";
 type ServiceKey = "hotels" | "madinah" | "umrah" | "proxy";
 type BookingMethod = "bed" | "room";
 type Offer = { id: string; title: string; place: string; price: number; old?: number; nights: number; persons: string; tag: string; details: string; service: ServiceKey; room: string; beds?: number; method?: BookingMethod };
@@ -90,10 +90,15 @@ const dict: Record<Lang, Record<string, string>> = {
   ur: { brand: "عمرہ المقیم و زائر", hero: "اعتماد کے ساتھ اپنی رہائش بک کریں", sub: "ہوٹل • مدینہ کا دورہ • عمرہ • نیابت میں عمرہ", service: "خدمت کی قسم", beds: "بستروں کی تعداد", room: "کمرے کی قسم", checkin: "تاريخ التنفيذ / دخول الفندق", nights: "راتوں کی تعداد", checkout: "تاريخ المغادرة (تلقائي)", name: "پہلا نام", doc: "پاسپورٹ / اقامہ / ویزا نمبر", nationality: "قومیت", gender: "جنس", phone: "واٹس ایپ نمبر", summary: "بکنگ کا خلاصہ", total: "تقریبی کل", payment: "ادائیگی کا طریقہ", confirm: "واٹس ایپ سے بکنگ کی تصدیق کریں", saved: "محفوظ درخواستیں", proxyTitle: "نیابت میں عمرہ", sections: "ہماری پیشکشوں میں سے منتخب کریں" },
   id: { brand: "Umrah Al-Muqim & Pengunjung", hero: "Pesan menginap Anda dengan percaya diri", sub: "Hotel • Kunjungan Madinah • Umrah • Umrah atas nama", service: "Jenis layanan", beds: "Jumlah tempat tidur", room: "Jenis kamar", checkin: "تاريخ التنفيذ / دخول الفندق", nights: "Jumlah malam", checkout: "تاريخ المغادرة (تلقائي)", name: "Nama depan", doc: "Nomor paspor / Iqama / Visa", nationality: "Kewarganegaraan", gender: "Jenis kelamin", phone: "Nomor WhatsApp", summary: "Ringkasan pemesanan", total: "Total perkiraan", payment: "Metode pembayaran", confirm: "Konfirmasi via WhatsApp", saved: "Permintaan tersimpan", proxyTitle: "Umrah Atas Nama", sections: "Pilih dari penawaran kami" },
   fr: { brand: "Omra Al-Muqim & Visiteur", hero: "Réservez votre séjour en confiance", sub: "Hôtels • Visite de Médine • Omra • Omra par procuration", service: "Type de service", beds: "Nombre de lits", room: "Type de chambre", checkin: "تاريخ التنفيذ / دخول الفندق", nights: "Nombre de nuits", checkout: "تاريخ المغادرة (تلقائي)", name: "Prénom", doc: "N° passeport / Iqama / Visa", nationality: "Nationalité", gender: "Genre", phone: "Numéro WhatsApp", summary: "Récapitulatif", total: "Total approximatif", payment: "Mode de paiement", confirm: "Confirmer via WhatsApp", saved: "Demandes enregistrées", proxyTitle: "Omra par procuration", sections: "Choisissez parmi nos offres" },
+  bn: { brand: "ওমরাহ আল-মুকিম ও দর্শনার্থী", hero: "আত্মবিশ্বাসের সাথে আপনার আবাসন বুক করুন", sub: "হোটেল • মদিনা সফর • ওমরাহ • প্রতিনিধির মাধ্যমে ওমরাহ", service: "সেবার ধরন", beds: "শয্যার সংখ্যা", room: "কক্ষের ধরন", checkin: "সম্পাদনের তারিখ / হোটেলে প্রবেশ", nights: "রাতের সংখ্যা", checkout: "প্রস্থানের তারিখ (স্বয়ংক্রিয়)", name: "প্রথম নাম", doc: "পাসপোর্ট / ইকামা / ভিসা নম্বর", nationality: "জাতীয়তা", gender: "লিঙ্গ", phone: "হোয়াটসঅ্যাপ নম্বর", summary: "বুকিং সারসংক্ষেপ", total: "আনুমানিক মোট", payment: "পেমেন্ট পদ্ধতি", confirm: "হোয়াটসঅ্যাপে বুকিং নিশ্চিত করুন", saved: "সংরক্ষিত অনুরোধ", proxyTitle: "প্রতিনিধির মাধ্যমে ওমরাহ", sections: "আমাদের অফার থেকে বেছে নিন" },
+  tr: { brand: "Umre Mukim ve Ziyaretçi", hero: "Konaklamanızı güvenle rezerve edin", sub: "Oteller • Medine ziyareti • Umre • Vekâleten umre", service: "Hizmet türü", beds: "Yatak sayısı", room: "Oda türü", checkin: "Uygulama tarihi / otele giriş", nights: "Gece sayısı", checkout: "Çıkış tarihi (otomatik)", name: "Ad", doc: "Pasaport / İkamet / Vize numarası", nationality: "Uyruk", gender: "Cinsiyet", phone: "WhatsApp numarası", summary: "Rezervasyon özeti", total: "Yaklaşık toplam", payment: "Ödeme yöntemi", confirm: "WhatsApp ile rezervasyonu onayla", saved: "Kayıtlı talepler", proxyTitle: "Vekâleten Umre", sections: "Tekliflerimizden seçin" },
+  fa: { brand: "عمره مقیم و زائر", hero: "اقامت خود را با اطمینان رزرو کنید", sub: "هتل • زیارت مدینه • عمره • عمره به نیابت", service: "نوع خدمت", beds: "تعداد تخت", room: "نوع اتاق", checkin: "تاریخ اجرا / ورود به هتل", nights: "تعداد شب", checkout: "تاریخ خروج (خودکار)", name: "نام", doc: "شماره گذرنامه / اقامت / ویزا", nationality: "ملیت", gender: "جنسیت", phone: "شماره واتساپ", summary: "خلاصه رزرو", total: "مجموع تقریبی", payment: "روش پرداخت", confirm: "تأیید رزرو از طریق واتساپ", saved: "درخواست‌های ذخیره‌شده", proxyTitle: "عمره به نیابت", sections: "از پیشنهادهای ما انتخاب کنید" },
+  sw: { brand: "Umrah Mkazi na Mgeni", hero: "Weka nafasi ya malazi yako kwa uhakika", sub: "Hoteli • Ziara ya Madina • Umrah • Umrah kwa niaba", service: "Aina ya huduma", beds: "Idadi ya vitanda", room: "Aina ya chumba", checkin: "Tarehe ya utekelezaji / kuingia hotelini", nights: "Idadi ya usiku", checkout: "Tarehe ya kuondoka (kikamilifu)", name: "Jina la kwanza", doc: "Namba ya pasipoti / iqama / viza", nationality: "Utaifa", gender: "Jinsia", phone: "Namba ya WhatsApp", summary: "Muhtasari wa uhifadhi", total: "Jumla ya takriban", payment: "Njia ya malipo", confirm: "Thibitisha uhifadhi kwa WhatsApp", saved: "Maombi yaliyohifadhiwa", proxyTitle: "Umrah kwa niaba", sections: "Chagua kutoka ofa zetu" },
 };
 
 const langs: { key: Lang; label: string }[] = [
   { key: "ar", label: "العربية" }, { key: "en", label: "English" }, { key: "ur", label: "اردو" }, { key: "id", label: "Bahasa" }, { key: "fr", label: "Français" },
+  { key: "bn", label: "বাংলা" }, { key: "tr", label: "Türkçe" }, { key: "fa", label: "فارسی" }, { key: "sw", label: "Kiswahili" },
 ];
 const services: { key: ServiceKey; ar: string; rate: number }[] = [
   { key: "hotels", ar: "فنادق وعمائر", rate: 160 },
@@ -212,7 +217,7 @@ export default function App() {
   const [formMsg, setFormMsg] = useState("");
   const [saved, setSaved] = useState<any[]>([]);
   const [authUser, setAuthUser] = useState<any>(() => {
-    try { return JSON.parse(localStorage.getItem("umrah_auth_user") || "null"); } catch { return null; }
+    try { return JSON.parse(sessionStorage.getItem("umrah_auth_user") || "null"); } catch { return null; }
   });
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -334,7 +339,7 @@ export default function App() {
   /* ── الإدارات الأربع + قاعدة البيانات ── */
   type AdminTab = "bookings" | "delegates" | "programs" | "guests" | "database" | "permissions" | "social" | "offers";
   const [adminTab, setAdminTab] = useState<AdminTab>("bookings");
-  /* ── نظام الصلاحيات للأدوار (اختيار تجريبي للدور — ليس تسجيل دخول حقيقي ولا يحمي البيانات) ── */
+  /* ── نظام الصلاحيات: الدور يأتي من حساب المستخدم المسجّل على الخادم، والخادم يتحقق من الدور في كل طلب ── */
   type AdminRoleKey = "super_admin" | "bookings_manager" | "delegate" | "accountant" | "viewer";
   type DeptKey = "bookings" | "delegates" | "programs" | "guests" | "database" | "permissions" | "social" | "offers";
   type AdminSession = { id: string | null; name: string; role: AdminRoleKey; code: string; phone: string; program: string; allowedDepartments: DeptKey[] };
@@ -349,12 +354,22 @@ export default function App() {
   };
   const DELEGATE_PROGRAM_SERVICES: Record<string, string> = { hotels: "فنادق وعمائر", madinah: "زيارة المدينة المنورة من مكة", umrah: "عروض العمرة من المدينة المنورة" };
   const [currentAdmin, setCurrentAdmin] = useState<AdminSession | null>(null);
-  const [loginRole, setLoginRole] = useState<AdminRoleKey>("viewer");
-  const [loginName, setLoginName] = useState("");
-  const [loginCode, setLoginCode] = useState("");
-  const [loginProgram, setLoginProgram] = useState("hotels");
-  const [loginMsg, setLoginMsg] = useState("");
-  const [loginBusy, setLoginBusy] = useState(false);
+  /* الدور والصلاحيات تُقرأ من حساب المستخدم على الخادم — لا اختيار يدوي للدور في الواجهة */
+  useEffect(() => {
+    if (!authUser) { setCurrentAdmin(null); return; }
+    const raw = String(authUser.role || "viewer");
+    const mapped: AdminRoleKey = (raw === "admin" ? "super_admin" : raw) as AdminRoleKey;
+    const safe: AdminRoleKey = (Object.keys(ROLE_DEFAULT_DEPTS) as AdminRoleKey[]).includes(mapped) ? mapped : "viewer";
+    setCurrentAdmin(prev => ({
+      id: authUser.id ? String(authUser.id) : null,
+      name: String(authUser.name || authUser.email || ""),
+      role: safe,
+      code: "",
+      phone: String(authUser.phone || ""),
+      program: prev?.program || "hotels",
+      allowedDepartments: [...ROLE_DEFAULT_DEPTS[safe]],
+    }));
+  }, [authUser]);
   const [adminsRecords, setAdminsRecords] = useState<any[]>([]);
   const [permissionsLog, setPermissionsLog] = useState<any[]>([]);
   const [permForm, setPermForm] = useState<{ recordId: string; name: string; phone: string; role: AdminRoleKey; code: string; allowedDepartments: DeptKey[]; active: boolean }>({ recordId: "", name: "", phone: "", role: "viewer", code: "", allowedDepartments: [...ROLE_DEFAULT_DEPTS.viewer], active: true });
@@ -385,46 +400,10 @@ export default function App() {
       try { const l = await api("records.list", { collection: "permissions_log" }); setPermissionsLog(l.records || []); } catch { /* يبقى السجل الحالي */ }
     } catch { /* تسجيل السجل لا يوقف الإجراء الأساسي */ }
   }
-  async function enterAsRole() {
-    if (!loginName.trim()) { setLoginMsg("أدخل الاسم أولاً."); return; }
-    if (!loginCode.trim()) { setLoginMsg("أدخل كلمة المرور أو كود الدخول."); return; }
-    setLoginBusy(true); setLoginMsg("");
-    try {
-      const response = await apiRequest("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ name: loginName.trim(), password: loginCode }),
-      });
-      localStorage.setItem("umrah_auth_token", response.token);
-      localStorage.setItem("umrah_auth_user", JSON.stringify(response.user));
-    } catch (error) {
-      setLoginMsg(error instanceof Error ? error.message : "فشل تسجيل الدخول.");
-      setLoginBusy(false);
-      return;
-    }
-    const match: any = adminsRecords.find((r: any) => String(r.value?.name || "").trim() === loginName.trim() && String(r.value?.role || "") === loginRole);
-    if (match && match.value?.active === false) { setLoginMsg("هذا الحساب موقوف — راجع الأدمن العام."); setLoginBusy(false); return; }
-    const allowed: DeptKey[] = Array.isArray(match?.value?.allowedDepartments) && match.value.allowedDepartments.length ? match.value.allowedDepartments.filter((d: string) => (Object.keys(DEPT_LABELS) as string[]).includes(d)) : [...ROLE_DEFAULT_DEPTS[loginRole]];
-    const session: AdminSession = { id: match ? match.id : null, name: loginName.trim(), role: loginRole, code: loginCode.trim(), phone: String(match?.value?.phone || ""), program: loginRole === "delegate" ? loginProgram : "", allowedDepartments: allowed };
-    setCurrentAdmin(session);
-    const first = allowed.find(d => d !== "permissions") as AdminTab | undefined;
-    if (first) setAdminTab(first);
-    try {
-      if (match) await api("records.replace", { collection: "admins", id: match.id, value: { ...match.value, last_login: new Date().toISOString() } });
-      await api("records.create", { collection: "permissions_log", idempotency_key: `plog-login-${Date.now()}-${Math.random().toString(36).slice(2)}`, value: { admin_id: session.id || session.name, admin_name: session.name, admin_role: session.role, action: "دخول حسب الدور", department: "permissions", booking_id: "", created_at: new Date().toISOString() } });
-      await reloadAdminLists();
-    } catch { /* الدخول التجريبي لا يتوقف على حفظ السجل */ }
-    setLoginBusy(false);
-    document.getElementById("admin")?.scrollIntoView({ behavior: "smooth" });
-  }
-  function exitRole() { setCurrentAdmin(null); setLoginMsg(""); }
-  const DEFAULT_AUTHORIZED: any[] = [
-    { id: "default-super", value: { name: "الأدمن العام", phone: "+966535886495", role: "super_admin", code: "", allowedDepartments: [...ROLE_DEFAULT_DEPTS.super_admin], active: true, last_login: "" } },
-    { id: "default-bookings", value: { name: "مدير الحجوزات", phone: "", role: "bookings_manager", code: "", allowedDepartments: [...ROLE_DEFAULT_DEPTS.bookings_manager], active: true, last_login: "" } },
-    { id: "default-delegate", value: { name: "مندوب الفندق", phone: "+966535886495", role: "delegate", code: "", allowedDepartments: [...ROLE_DEFAULT_DEPTS.delegate], active: true, last_login: "" } },
-    { id: "default-accountant", value: { name: "المحاسب", phone: "", role: "accountant", code: "", allowedDepartments: [...ROLE_DEFAULT_DEPTS.accountant], active: true, last_login: "" } },
-    { id: "default-viewer", value: { name: "مشاهد", phone: "", role: "viewer", code: "", allowedDepartments: [...ROLE_DEFAULT_DEPTS.viewer], active: true, last_login: "" } },
-  ];
-  const displayAdmins = adminsRecords.length ? adminsRecords : DEFAULT_AUTHORIZED;
+  /* خروج حقيقي: يمسح جلسة الخادم والتوكن ويعيد المستخدم إلى صفحة الدخول */
+  function exitRole() { logoutAuth(); }
+  /* لا صفوف تجريبية: القائمة تعرض المسجّلين في قاعدة البيانات فقط */
+  const displayAdmins = adminsRecords;
   const filteredAuthorized = displayAdmins.filter((r: any) => {
     const q = permSearch.trim();
     if (!q) return true;
@@ -686,8 +665,8 @@ export default function App() {
         method: "POST",
         body: JSON.stringify(body),
       });
-      localStorage.setItem("umrah_auth_token", response.token);
-      localStorage.setItem("umrah_auth_user", JSON.stringify(response.user));
+      sessionStorage.setItem("umrah_auth_token", response.token);
+      sessionStorage.setItem("umrah_auth_user", JSON.stringify(response.user));
       setAuthUser(response.user);
       setAuthMsg(authMode === "register" ? "تم إنشاء الحساب وتسجيل الدخول." : "تم تسجيل الدخول.");
       setAuthPassword("");
@@ -702,12 +681,12 @@ export default function App() {
   }
 
   function logoutAuth() {
-    const token = localStorage.getItem("umrah_auth_token");
+    const token = sessionStorage.getItem("umrah_auth_token");
     if (token) {
       void apiRequest("/auth/logout", { method: "POST" }).catch(() => undefined);
     }
-    localStorage.removeItem("umrah_auth_token");
-    localStorage.removeItem("umrah_auth_user");
+    sessionStorage.removeItem("umrah_auth_token");
+    sessionStorage.removeItem("umrah_auth_user");
     setAuthUser(null);
     setSaved([]);
   }
@@ -956,7 +935,7 @@ export default function App() {
       return;
     }
     if (!firstName.trim() || !checkIn || !phone.trim()) { setFormMsg("أكمل الاسم الأول وتاريخ التنفيذ / دخول الفندق ورقم الواتساب قبل التأكيد."); return; }
-    if (!localStorage.getItem("umrah_auth_token")) {
+    if (!sessionStorage.getItem("umrah_auth_token")) {
       setFormMsg("سجّل الدخول أولاً لحفظ الحجز وربطه بحسابك.");
       document.getElementById("auth-panel")?.scrollIntoView({ behavior: "smooth" });
       return;
@@ -2043,10 +2022,10 @@ export default function App() {
           <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#e7c35a] bg-[#12221d] px-4 py-3 text-white">
             <p className="text-base font-black [overflow-wrap:anywhere]">أنت داخل كـ: {ROLE_LABELS[currentAdmin.role]} — {currentAdmin.name}{currentAdmin.role === "delegate" ? ` — برنامج: ${DELEGATE_PROGRAM_SERVICES[currentAdmin.program] || currentAdmin.program}` : ""}</p>
             <p className="text-xs font-bold text-[#cbd5e1] [overflow-wrap:anywhere]">الإدارات المسموحة: {currentAdmin.allowedDepartments.map(d => DEPT_LABELS[d]).join(" • ")}</p>
-            <button type="button" onClick={exitRole} className="rounded-full border border-[#e7c35a] px-3 py-1.5 text-xs font-black text-[#e7c35a]">خروج من الدور</button>
+            <button type="button" onClick={exitRole} className="rounded-full border border-[#e7c35a] px-3 py-1.5 text-xs font-black text-[#e7c35a]">تسجيل الخروج</button>
           </div>
         ) : (
-          <p role="status" className="mb-5 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-center text-sm font-bold text-slate-600">لم تختر دوراً بعد — اختر دورك من «دخول حسب الدور» في قسم الإدارات أسفل الصفحة. هذا اختيار تجريبي لعرض الصلاحيات، وليس تسجيل دخول حقيقي ولا يحمي البيانات.</p>
+          <p role="status" className="mb-5 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-3 text-center text-sm font-bold text-slate-600">الإدارات تظهر لحساب موظف مسجّل فقط — سجّل الدخول بحسابك من صفحة الدخول، والصلاحيات تُحدَّد من دورك على الخادم.</p>
         )}
         {/* نموذج الحجز */}
         <section id="booking" className="mb-10 flex justify-center">
@@ -2109,7 +2088,7 @@ export default function App() {
                 </section>
               )}
               {(bookingStatus === "pending_hotel" || bookingStatus === "pending_final") && activeBooking && !delegateCanForBooking(activeBooking) && (
-                <section aria-label="صلاحية مندوب البرنامج" className="mb-5 rounded-2xl border-2 border-red-400 bg-red-50 p-4 text-center text-base font-black text-red-800">ليس لديك صلاحية — قبول / رفض التسكين لمندوب برنامج هذا الحجز فقط.{!currentAdmin ? " اختر دورك من «دخول حسب الدور» في قسم الإدارات." : ""}</section>
+                <section aria-label="صلاحية مندوب البرنامج" className="mb-5 rounded-2xl border-2 border-red-400 bg-red-50 p-4 text-center text-base font-black text-red-800">ليس لديك صلاحية — قبول / رفض التسكين لمندوب برنامج هذا الحجز فقط.{!currentAdmin ? " سجّل الدخول بحساب مندوب برنامج هذا الحجز." : ""}</section>
               )}
               {(bookingStatus === "pending_hotel" || bookingStatus === "pending_final") && activeBooking && delegateCanForBooking(activeBooking) && (
                 <section aria-label={bookingStatus === "pending_hotel" ? "موافقة مندوب الفندق" : "تأكيد الإدارة والمندوب"} className="mb-5 overflow-hidden rounded-2xl border-2 border-purple-600 bg-white text-slate-800 shadow-[0_14px_36px_rgba(147,51,234,.22)]">
@@ -2900,26 +2879,27 @@ export default function App() {
             <button type="button" onClick={() => { reloadRecords(); reloadAdminLists(); }} className="flex items-center gap-1 rounded-full border border-[#e7c35a] px-3 py-1.5 text-xs font-black text-[#e7c35a]"><RefreshCw size={14} /> تحديث القوائم</button>
           </div>
           <div className="border-b border-slate-200 bg-slate-50 px-4 py-4">
-            <h3 className="mb-1 text-base font-black">دخول حسب الدور <span className="text-xs font-bold text-slate-500">(للتجربة — اختيار تجريبي لعرض الصلاحيات، وليس تسجيل دخول حقيقي)</span></h3>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <div><label className="mb-1 block text-xs font-black text-slate-600">الدور</label><select className="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold outline-none" value={loginRole} onChange={e => { const r = e.target.value as AdminRoleKey; setLoginRole(r); setLoginMsg(""); }}><option value="super_admin">أدمن عام (مخوّل)</option><option value="bookings_manager">مدير إدارة الحجوزات</option><option value="delegate">مندوب البرنامج</option><option value="accountant">محاسب</option><option value="viewer">مشاهد</option></select></div>
-              <div><label className="mb-1 block text-xs font-black text-slate-600">الاسم</label><input className="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold outline-none" value={loginName} onChange={e => setLoginName(e.target.value)} placeholder="اكتب اسمك" /></div>
-              <div><label className="mb-1 block text-xs font-black text-slate-600">كود الدخول {loginRole === "super_admin" ? "(مطلوب للأدمن العام)" : "(تجريبي)"}</label><input className="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold outline-none" value={loginCode} onChange={e => setLoginCode(e.target.value)} placeholder="كود الدخول" /></div>
-              {loginRole === "delegate" ? (
-                <div><label className="mb-1 block text-xs font-black text-slate-600">برنامج المندوب</label><select className="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold outline-none" value={loginProgram} onChange={e => setLoginProgram(e.target.value)}><option value="hotels">مندوب الفندق — حجوزات الفنادق فقط</option><option value="madinah">مندوب الزيارة — حجوزات الزيارة فقط</option><option value="umrah">مندوب العمرة — حجوزات العمرة فقط</option></select></div>
-              ) : (
-                <div className="flex items-end gap-2"><button type="button" onClick={enterAsRole} disabled={loginBusy} className="flex-1 rounded-full bg-[#084c35] px-4 py-2.5 text-sm font-black text-white disabled:opacity-60">{loginBusy ? "جارٍ الدخول…" : "دخول"}</button>{currentAdmin && <button type="button" onClick={exitRole} className="rounded-full border border-slate-400 px-4 py-2.5 text-sm font-black text-slate-600">خروج</button>}</div>
-              )}
-            </div>
-            {loginRole === "delegate" && <div className="mt-2 flex gap-2"><button type="button" onClick={enterAsRole} disabled={loginBusy} className="flex-1 rounded-full bg-[#084c35] px-4 py-2.5 text-sm font-black text-white disabled:opacity-60">{loginBusy ? "جارٍ الدخول…" : "دخول"}</button>{currentAdmin && <button type="button" onClick={exitRole} className="rounded-full border border-slate-400 px-4 py-2.5 text-sm font-black text-slate-600">خروج</button>}</div>}
-            {loginMsg && <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">{loginMsg}</p>}
-            {currentAdmin && <p role="status" className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-800">أنت داخل كـ: {ROLE_LABELS[currentAdmin.role]} — {currentAdmin.name}</p>}
+            {currentAdmin ? (
+              <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-800">أنت داخل كـ: {ROLE_LABELS[currentAdmin.role]} — {currentAdmin.name} <span className="font-bold text-emerald-700">(الصلاحيات محفوظة على الخادم)</span></p>
+            ) : (
+              <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">الإدارات لحساب موظف مسجّل — سجّل الدخول بحسابك لتظهر الإدارات المسموحة لدورك.</p>
+            )}
+            {currentAdmin?.role === "delegate" && (
+              <div className="mt-2 max-w-sm">
+                <label className="mb-1 block text-xs font-black text-slate-600">برنامج المندوب (لعرض حجوزات برنامجك فقط)</label>
+                <select className="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold outline-none" value={currentAdmin.program} onChange={e => setCurrentAdmin(prev => prev ? { ...prev, program: e.target.value } : prev)}>
+                  <option value="hotels">مندوب الفندق — حجوزات الفنادق فقط</option>
+                  <option value="madinah">مندوب الزيارة — حجوزات الزيارة فقط</option>
+                  <option value="umrah">مندوب العمرة — حجوزات العمرة فقط</option>
+                </select>
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2 border-b border-slate-200 px-4 py-3">
             {([["bookings", "إدارة الحجوزات"], ["delegates", "إدارة المناديب"], ["programs", "إدارة البرامج والفنادق"], ["guests", "إدارة الضيوف والوثائق"], ["database", "قاعدة البيانات"], ["permissions", "إدارة الصلاحيات"], ["social", "الشبكات الاجتماعية"], ["offers", "عروض الشركاء"]] as [AdminTab, string][]).filter(([k]) => hasDept(k as DeptKey)).map(([k, label]) => (
               <button key={k} type="button" onClick={() => setAdminTab(k)} aria-pressed={adminTab === k} className={`rounded-full border-[1.5px] px-4 py-2 text-sm font-black ${adminTab === k ? "bg-[#084c35] text-white border-[#084c35]" : "border-slate-300 bg-white text-slate-700"}`}>{label}</button>
             ))}
-            {!currentAdmin && <p className="w-full rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-black text-red-800">ليس لديك صلاحية — اختر دورك من «دخول حسب الدور» أعلاه لعرض الإدارات المسموحة لك.</p>}
+            {!currentAdmin && <p className="w-full rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-black text-red-800">ليس لديك صلاحية — الإدارات المسموحة تُحدَّد من دور حسابك على الخادم.</p>}
             {currentAdmin && !hasDept(adminTab as unknown as DeptKey) && <p className="w-full rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-black text-red-800">ليس لديك صلاحية — هذه الإدارة غير مسموحة لدورك.</p>}
           </div>
           {adminListMsg && <p role="status" className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">{adminListMsg}</p>}
