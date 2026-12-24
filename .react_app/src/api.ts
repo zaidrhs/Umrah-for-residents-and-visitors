@@ -11,10 +11,13 @@ export class ApiError extends Error {
   }
 }
 
+/* الافتراضي: نفس نطاق الموقع (/api) — يلغي مشاكل CORS تمامًا عند نشر الواجهة مع Laravel على نفس الدومين.
+   للتطوير المحلي مع خادم منفصل: VITE_API_URL=http://127.0.0.1:8000/api */
 export const API_URL =
-  ((import.meta.env.VITE_API_URL as string | undefined) || 'http://127.0.0.1:8000/api').replace(/\/$/, '');
+  ((import.meta.env.VITE_API_URL as string | undefined) || '/api').replace(/\/$/, '');
 
-export const getToken = () => localStorage.getItem('umrah_auth_token');
+/* التوكن في تخزين الجلسة فقط (يُمحى بإغلاق التبويب) — لا يوجد أي تخزين محلي دائم في المتصفح */
+export const getToken = () => sessionStorage.getItem('umrah_auth_token');
 
 export async function apiRequest<T = unknown>(
   path: string,
@@ -39,8 +42,8 @@ export async function apiRequest<T = unknown>(
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) {
-      localStorage.removeItem('umrah_auth_token');
-      localStorage.removeItem('umrah_auth_user');
+      sessionStorage.removeItem('umrah_auth_token');
+      sessionStorage.removeItem('umrah_auth_user');
     }
     throw new ApiError(payload.message || payload.error || `خطأ في الطلب (${response.status})`, response.status, payload.errors);
   }

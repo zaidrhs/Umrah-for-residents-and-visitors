@@ -16,7 +16,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/webhook/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhook.whatsapp.verify');
 Route::post('/webhook/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('webhook.whatsapp.receive');
 
-Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');
+/* التسجيل عام: بلا حد كان أي زائر ينشئ حسابات بلا نهاية */
+Route::post('/auth/register', [AuthController::class, 'register'])
+    ->middleware('throttle:5,1')
+    ->name('auth.register');
 /* الدخول محدود: خمس محاولات في الدقيقة لكل (إيميل + IP) عبر محدد login في AppServiceProvider */
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:login')
@@ -24,10 +27,10 @@ Route::post('/auth/login', [AuthController::class, 'login'])
 
 Route::get('/programs', [ProgramController::class, 'index'])->name('programs.index');
 Route::get('/programs/{program}', [ProgramController::class, 'show'])->name('programs.show');
-Route::get('/proxy-performers', [ProxyPerformerController::class, 'index'])->name('proxy-performers.index');
-Route::get('/proxy-performers/{performer}', [ProxyPerformerController::class, 'show'])->name('proxy-performers.show');
-Route::get('/settings', [SiteSettingsController::class, 'index'])->name('settings.index');
-Route::get('/settings/{setting}', [SiteSettingsController::class, 'show'])->name('settings.show');
+Route::get('/proxy-performers', [ProxyPerformerController::class, 'index'])->middleware('auth:sanctum')->name('proxy-performers.index');
+Route::get('/proxy-performers/{performer}', [ProxyPerformerController::class, 'show'])->middleware('auth:sanctum')->name('proxy-performers.show');
+Route::get('/settings', [SiteSettingsController::class, 'index'])->middleware('auth:sanctum')->name('settings.index');
+Route::get('/settings/{setting}', [SiteSettingsController::class, 'show'])->middleware('auth:sanctum')->name('settings.show');
 
 // حجز الزائر بلا حساب: راوت عام، بتحقق وخنق، ولا يعيد أي بيانات ضيوف أخرى.
 // مسار منفصل عن POST /bookings المحمي لأن المسار نفسه لا يمكن أن يخدم الحالتين.

@@ -13,7 +13,16 @@ import {
 type Lang = "ar" | "ur" | "en" | "fr" | "id" | "bn" | "tr" | "fa" | "sw";
 type SectionId = "hotels" | "madinah" | "umrah" | "proxy";
 
-const LANG_KEY = "umrah_guest_lang";
+/* لغة الزائر في كوكي بسيط: تبقى بين الزيارات، ولا تُخزَّن أي بيانات في المتصفح */
+function readLangCookie(): string | null {
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)umrah_lang=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  } catch { return null; }
+}
+function writeLangCookie(code: string) {
+  try { document.cookie = `umrah_lang=${encodeURIComponent(code)}; path=/; max-age=31536000; SameSite=Lax`; } catch { /* الكوكيز غير متاحة */ }
+}
 
 const LANGS: { code: Lang; name: string; dir: "rtl" | "ltr"; locale: string }[] = [
   { code: "ar", name: "العربية", dir: "rtl", locale: "ar-SA" },
@@ -30,7 +39,7 @@ const LANGS: { code: Lang; name: string; dir: "rtl" | "ltr"; locale: string }[] 
 function detectLang(): Lang {
   /* اللغة الافتراضية عربية، واختيار الزائر الصريح يُحفظ ويُستعاد كما هو */
   try {
-    const saved = localStorage.getItem(LANG_KEY);
+    const saved = readLangCookie();
     if (saved && LANGS.some((l) => l.code === saved)) return saved as Lang;
   } catch { /* التخزين غير متاح (تصفح خاص مثلًا) — نكمل بالعربية */ }
   return "ar";
@@ -2306,7 +2315,7 @@ export default function GuestPage() {
 
   function setLang(next: Lang) {
     setLangState(next);
-    try { localStorage.setItem(LANG_KEY, next); } catch { /* التخزين غير متاح */ }
+    writeLangCookie(next);
     setErrors([]);
     setPhoneError("");
     setDone("");

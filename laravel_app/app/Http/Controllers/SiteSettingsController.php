@@ -7,8 +7,9 @@ use Illuminate\Http\Request;
 
 class SiteSettingsController extends Controller
 {
-    public function index() { return response()->json(SiteSetting::orderBy('key')->get()); }
-    public function show(SiteSetting $setting) { return response()->json($setting); }
+    /* إعدادات الموقع لم تعد عامة: كانت تُقرأ من أي زائر بلا داعٍ (الصفحة لا تستخدمها) */
+    public function index(Request $request) { $this->authorizeAdmin($request); return response()->json(SiteSetting::orderBy('key')->get()); }
+    public function show(Request $request, SiteSetting $setting) { $this->authorizeAdmin($request); return response()->json($setting); }
 
     public function update(Request $request)
     {
